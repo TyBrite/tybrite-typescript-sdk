@@ -34,7 +34,7 @@ export type PickupLocation = {
      */
     open_now?: boolean | null;
     /**
-     * The local time the location next opens today, or null when it does not open again today.
+     * When the location next opens, as a timestamp with the store's UTC offset. It looks up to 14 days ahead, skipping closed weekdays and closures; null when the location is open now or has no opening in that time.
      */
     next_open_time?: string | null;
     /**
