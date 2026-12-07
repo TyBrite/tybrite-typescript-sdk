@@ -89,7 +89,7 @@ export type { Pagination } from './models/Pagination';
 export { PasswordPolicyError } from './models/PasswordPolicyError';
 export type { PaymentInitializeResponse } from './models/PaymentInitializeResponse';
 export { PaymentMethod } from './models/PaymentMethod';
-export type { PickupLocation } from './models/PickupLocation';
+export { PickupLocation } from './models/PickupLocation';
 export { Post } from './models/Post';
 export type { PostBlockEmbedData } from './models/PostBlockEmbedData';
 export { PostBlockGalleryData } from './models/PostBlockGalleryData';

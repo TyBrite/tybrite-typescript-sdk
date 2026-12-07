@@ -390,6 +390,19 @@ export type StoreInfoResponse = {
          * True when any zone, distance rate or the "everywhere else" rate is free above an order amount.
          */
         has_free_shipping_threshold?: boolean;
+        /**
+         * The weekdays the store delivers, as used for promised delivery dates.
+         */
+        delivery_days?: {
+            /**
+             * `inherit` follows the storefront's opening days and skips its closures; `custom` uses the store's own days.
+             */
+            mode?: StoreInfoResponse.mode;
+            /**
+             * The days in effect, 1 (Monday) to 7 (Sunday).
+             */
+            weekdays?: Array<number>;
+        };
     };
     /**
      * CMS content overview (optional, included when requested)
@@ -610,12 +623,11 @@ export namespace StoreInfoResponse {
         WHOLESALER = 'wholesaler',
     }
     /**
-     * The deployment kind this store runs in — `standard` (a store on its own), `marketplace` (inside a marketplace), or `supplier` (a B2B/wholesale deployment).
+     * `inherit` follows the storefront's opening days and skips its closures; `custom` uses the store's own days.
      */
     export enum mode {
-        STANDARD = 'standard',
-        MARKETPLACE = 'marketplace',
-        SUPPLIER = 'supplier',
+        INHERIT = 'inherit',
+        CUSTOM = 'custom',
     }
 }
 

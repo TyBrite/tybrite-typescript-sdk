@@ -18,9 +18,25 @@ export type PickupLocation = {
     latitude?: number | null;
     longitude?: number | null;
     /**
-     * Opening hours, as the store wrote them.
+     * The store's note about this location's hours. Identical to `note`; the opening hours that decide orders are `hours_mode`, `open_now` and `next_open_time`.
      */
     hours?: string | null;
+    /**
+     * The store's free-text note for shoppers about this location's hours. It is for display and decides nothing.
+     */
+    note?: string | null;
+    /**
+     * `inherit` follows the storefront's opening hours and closures, `custom` has hours of its own, `always` is open 24 hours.
+     */
+    hours_mode?: PickupLocation.hours_mode;
+    /**
+     * Whether the location is open at the time of the request, or null when that could not be worked out. The response is cached for a short time, so treat it as a guide; an order is checked when it is placed.
+     */
+    open_now?: boolean | null;
+    /**
+     * The local time the location next opens today, or null when it does not open again today.
+     */
+    next_open_time?: string | null;
     /**
      * The charge for collecting here, in the store's currency.
      */
@@ -38,4 +54,14 @@ export type PickupLocation = {
      */
     instructions?: string | null;
 };
+export namespace PickupLocation {
+    /**
+     * `inherit` follows the storefront's opening hours and closures, `custom` has hours of its own, `always` is open 24 hours.
+     */
+    export enum hours_mode {
+        INHERIT = 'inherit',
+        CUSTOM = 'custom',
+        ALWAYS = 'always',
+    }
+}
 
