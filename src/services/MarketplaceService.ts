@@ -714,7 +714,10 @@ export class MarketplaceService {
      * operator key.**
      *
      * This is fire-and-forget: fire one `impression` per placement when it becomes visible, and a
-     * `click` when the shopper clicks it. Pass the `booking_id` from the placement you rendered.
+     * `click` when the shopper clicks it. Pass the placement's `impression_token` as `token`: it
+     * proves the placement was served, names the placement the event belongs to, and counts once per
+     * event type, so a repeated or invented beacon is not recorded. A click is accepted only after
+     * the impression for the same token was recorded.
      *
      * The response returns `202 Accepted` with `billable` indicating whether the event counted
      * toward billing after de-duplication and invalid-traffic filtering. This is informational —
@@ -728,9 +731,13 @@ export class MarketplaceService {
     }: {
         requestBody: {
             /**
-             * The placement's identifier, taken from the slot response.
+             * The `impression_token` returned with the placement. A missing, altered or expired token answers `400 invalid_request`.
              */
-            booking_id: string;
+            token: string;
+            /**
+             * Optional — the placement's identifier; when sent it must match the token.
+             */
+            booking_id?: string;
             /**
              * Whether the placement was shown (`impression`) or clicked (`click`).
              */
@@ -754,6 +761,85 @@ export class MarketplaceService {
                 400: `Invalid request - malformed data or missing required fields`,
                 401: `Authentication failed - invalid or missing API key`,
                 403: `Insufficient permissions - operation requires secret key`,
+                500: `Internal server error. A 5xx response never carries \`details\`.`,
+            },
+        });
+    }
+    /**
+     * Get sponsored products for a search, category or product page
+     * Runs one auction over the marketplace's always-on Sponsored Products campaigns and returns the
+     * winning products in rank order. Rank combines the seller's bid, how relevant the product is to
+     * what the shopper asked for or is viewing, and its expected click-through; each winner pays the
+     * least that still beats the next position, never more than its bid. **Requires a marketplace
+     * operator key.**
+     *
+     * Provide exactly one context: `q` (the shopper's search words), `product_id` (a product page) or
+     * `category_id` (a category listing). The list is empty until the marketplace turns the auction on.
+     * Render each item with its `disclosure_label` among your organic results, and log beacons with
+     * `POST /v1/marketplace/ad-events`, sending the item's `impression_token` as `token` and the
+     * `product_id` it shows.
+     *
+     * @returns any The sponsored products, best position first. May be empty.
+     * @throws ApiError
+     */
+    public getSponsoredProducts({
+        q,
+        categoryId,
+        productId,
+        limit,
+        sessionId,
+    }: {
+        /**
+         * The shopper's search words (search results).
+         */
+        q?: string,
+        /**
+         * The category being listed (category results).
+         */
+        categoryId?: string,
+        /**
+         * The product being viewed (product page); never returned as its own ad.
+         */
+        productId?: string,
+        /**
+         * Maximum number of sponsored products, capped by the marketplace's ad-load setting.
+         */
+        limit?: number,
+        /**
+         * Optional opaque shopper session identifier; limits how often one shopper sees the same ad.
+         */
+        sessionId?: string,
+    }): CancelablePromise<{
+        surface: 'search' | 'category' | 'pdp';
+        items: Array<{
+            product_id: string;
+            merchant_store_id: string;
+            position: number;
+            sponsored: boolean;
+            disclosure_label: string;
+            /**
+             * Send as `token` with each beacon for this item.
+             */
+            impression_token: string;
+        }>;
+    }> {
+        return this.httpRequest.request({
+            method: 'GET',
+            url: '/v1/marketplace/sponsored-products',
+            query: {
+                'q': q,
+                'category_id': categoryId,
+                'product_id': productId,
+                'limit': limit,
+                'session_id': sessionId,
+            },
+            errors: {
+                400: `Invalid request - malformed data or missing required fields`,
+                401: `Authentication failed - invalid or missing API key`,
+                403: `Insufficient permissions - operation requires secret key`,
+                429: `Too many requests. Three distinct \`429\` codes: \`rate_limited\` (an abuse throttle — too many requests too fast; carries an \`X-RateLimit-Scope: abuse\` header and is NOT counted against your monthly quota), \`guest_limit_reached\` (the same per-address throttle, answered to a guest, a request with no shopper credential, whose per-address hourly budget at this store is lower than a signed-in shopper's) and \`quota_exceeded\` (your plan's monthly request allowance is reached).
+                \`guest_limit_reached\` carries \`details\`: \`scope\` is \`guest\`, \`bucket\` is \`browse\`, \`limit\` is the guest budget, \`window_seconds\` is \`3600\`, \`remaining\` is \`0\`, \`reset\` and \`retry_after\` say when the hour ends, \`signed_in_limit\` is the signed-in shopper's budget and \`sign_in_raises_limit\` is \`true\`. A storefront shows its sign-in prompt for this code. A signed-in shopper, and a guest whose budget is not lower than the signed-in one, get \`rate_limited\`.
+                On a throttle refusal (\`rate_limited\`, \`guest_limit_reached\`) \`X-RateLimit-Limit\`, \`X-RateLimit-Remaining\` and \`X-RateLimit-Reset\` describe the window that refused the request (the hour, the day or the per-address hour) and \`Retry-After\` is the time until it ends. On \`quota_exceeded\` they describe the monthly allowance.`,
                 500: `Internal server error. A 5xx response never carries \`details\`.`,
             },
         });

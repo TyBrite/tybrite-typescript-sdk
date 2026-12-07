@@ -39,6 +39,10 @@ export type ConnectSession = {
      * Key pair identifier. Use this to revoke via `POST /v1/connect/revoke`.
      */
     pair_id: string;
+    /**
+     * The product tags the merchant limited this connection's storefront to, or null when it sees the whole catalogue.
+     */
+    limited_tags?: any[] | null;
 };
 export namespace ConnectSession {
     /**

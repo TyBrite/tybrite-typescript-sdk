@@ -31,6 +31,25 @@ export type ConnectAuthorizeResponse = {
          *
          */
         receives_webhooks?: boolean;
+        /**
+         * True when the consent screen offers the merchant the optional step that limits the storefront to chosen
+         * products. It is offered when the request carried `offer_limit=1`, includes store scopes and includes `products:read`.
+         *
+         */
+        offer_limit?: boolean;
+        /**
+         * The platform limits the step respects. Present when `offer_limit` is true.
+         */
+        limit_options?: {
+            /**
+             * The most tags a limited storefront can cover on this platform.
+             */
+            max_slice_tags?: number;
+            /**
+             * The most products the merchant can choose at once.
+             */
+            max_products?: number;
+        };
     };
 };
 export namespace ConnectAuthorizeResponse {

@@ -7,9 +7,13 @@
  */
 export type AdPlacement = {
     /**
-     * Identifier for this placement. Pass it back when logging impression and click beacons for this placement.
+     * Identifier for this placement.
      */
     booking_id: string;
+    /**
+     * Present on a sponsored placement. Proof that this placement was served: send it back as `token` with each impression and click beacon for the placement. A beacon without a valid, unexpired token is refused, and each token counts once as an impression and once as a click.
+     */
+    impression_token?: string;
     /**
      * The merchant whose products or shop this placement promotes.
      */

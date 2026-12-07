@@ -102,6 +102,23 @@ export type ConnectTokenResponse = {
          */
         signing_secret?: string;
     };
+    /**
+     * Present only when the merchant limited the storefront to chosen products while approving the connection.
+     * A publishable key that reads and shops only those products (and the offers, posts and reviews that belong
+     * to them); use it for the storefront's catalogue reads instead of `pk`. It is returned only once, and it is
+     * revoked together with the connection. Orders placed with the secret key of a limited connection are held to
+     * the same products: an order line outside them is refused with `403 out_of_scope`.
+     *
+     */
+    limited_pk?: string;
+    /**
+     * The id of `limited_pk`. Present with it.
+     */
+    limited_key_id?: string;
+    /**
+     * The product tags `limited_pk` is limited to. Present with it.
+     */
+    limited_tags?: Array<string>;
 };
 export namespace ConnectTokenResponse {
     /**

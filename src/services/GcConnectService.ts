@@ -31,6 +31,7 @@ export class GcConnectService {
         state,
         environment = 'sandbox',
         storeHint,
+        offerLimit,
     }: {
         /**
          * Registered client identifier assigned when your application was approved.
@@ -96,6 +97,14 @@ export class GcConnectService {
          *
          */
         storeHint?: string,
+        /**
+         * Pass `1` to have the consent screen offer the merchant an optional step that limits the storefront to
+         * products they choose. The step is offered only for a store connection that includes `products:read`.
+         * When the merchant takes it, the token response carries `limited_pk`, a publishable key that reads and
+         * shops only those products. Without it, or when the merchant skips the step, the response is unchanged.
+         *
+         */
+        offerLimit?: 1,
     }): CancelablePromise<ConnectAuthorizeResponse> {
         return this.httpRequest.request({
             method: 'GET',
@@ -107,6 +116,7 @@ export class GcConnectService {
                 'state': state,
                 'environment': environment,
                 'store_hint': storeHint,
+                'offer_limit': offerLimit,
             },
             errors: {
                 400: `Invalid request - malformed data or missing required fields`,
@@ -178,6 +188,27 @@ export class GcConnectService {
              *
              */
             store_id?: string;
+            /**
+             * Store connections only. Limits the storefront to chosen products: a limited publishable key is
+             * made for this connection and returned in the token response. The person must be allowed to manage
+             * the store's products when `product_ids` is given, and the connection must include `products:read`.
+             * The key ends with the connection.
+             *
+             */
+            limit?: {
+                /**
+                 * Names the limited storefront; required with `product_ids`.
+                 */
+                name?: string;
+                /**
+                 * The products the storefront shows.
+                 */
+                product_ids?: Array<string>;
+                /**
+                 * Product tags the store already uses; a product with any of them is shown too.
+                 */
+                tags?: Array<string>;
+            };
         },
     }): CancelablePromise<{
         /**
