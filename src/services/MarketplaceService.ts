@@ -4,6 +4,16 @@
 /* eslint-disable */
 import type { AdEventResponse } from '../models/AdEventResponse';
 import type { AdSlotResponse } from '../models/AdSlotResponse';
+import type { MarketplaceB2bApplication } from '../models/MarketplaceB2bApplication';
+import type { MarketplaceB2bBuyer } from '../models/MarketplaceB2bBuyer';
+import type { MarketplaceB2bCheckout } from '../models/MarketplaceB2bCheckout';
+import type { MarketplaceB2bInvoice } from '../models/MarketplaceB2bInvoice';
+import type { MarketplaceB2bLines } from '../models/MarketplaceB2bLines';
+import type { MarketplaceB2bOrder } from '../models/MarketplaceB2bOrder';
+import type { MarketplaceB2bPrices } from '../models/MarketplaceB2bPrices';
+import type { MarketplaceB2bQuoteAcceptance } from '../models/MarketplaceB2bQuoteAcceptance';
+import type { MarketplaceB2bRfq } from '../models/MarketplaceB2bRfq';
+import type { MarketplaceB2bRfqResult } from '../models/MarketplaceB2bRfqResult';
 import type { MarketplaceCheckoutQuote } from '../models/MarketplaceCheckoutQuote';
 import type { MarketplaceCheckoutResponse } from '../models/MarketplaceCheckoutResponse';
 import type { MarketplaceCollectionDetail } from '../models/MarketplaceCollectionDetail';
@@ -762,6 +772,771 @@ export class MarketplaceService {
                 401: `Authentication failed - invalid or missing API key`,
                 403: `Insufficient permissions - operation requires secret key`,
                 500: `Internal server error. A 5xx response never carries \`details\`.`,
+            },
+        });
+    }
+    /**
+     * Apply to buy wholesale on the marketplace
+     * Records the signed-in shopper's business as a buyer on the wholesale marketplace. Depending on the marketplace's
+     * setting the business is approved by the marketplace (`approval: operator`, the default; `status` is `pending`
+     * until then), approved at once (`auto`), or approved by each supplier at its first order (`supplier`).
+     * Applying again answers with the existing application and changes nothing (`200`, `created: false`).
+     *
+     * @returns any The business had already applied; the existing application is returned
+     * @throws ApiError
+     */
+    public applyMarketplaceB2BBuyer({
+        requestBody,
+        xAuthToken,
+        xExternalAuth,
+    }: {
+        requestBody: {
+            company_name: string;
+            tax_id?: string | null;
+            country?: string | null;
+        },
+        /**
+         * The buyer's marketplace shopper session. Send exactly one of `x-auth-token` or `x-external-auth`; a request with both
+         * is refused (`400`) and one with neither is `401`.
+         *
+         */
+        xAuthToken?: string,
+        /**
+         * For a marketplace that signs in its shoppers itself: an assertion signed with the marketplace's signing secret,
+         * `<base64url claim>.<base64url HMAC-SHA256 of the claim>`, the claim being `{ external_id, iat, exp, email?, email_verified? }`
+         * with a lifetime of at most 300 seconds. A business applying this way must carry `email`; `email_verified: true` states
+         * that the marketplace has verified it, which a supplier needs before an existing customer record of that address is
+         * linked to the business. Send exactly one of `x-auth-token` or `x-external-auth`.
+         *
+         */
+        xExternalAuth?: string,
+    }): CancelablePromise<{
+        data?: MarketplaceB2bApplication;
+    }> {
+        return this.httpRequest.request({
+            method: 'POST',
+            url: '/v1/marketplace/b2b/buyer-application',
+            headers: {
+                'x-auth-token': xAuthToken,
+                'x-external-auth': xExternalAuth,
+            },
+            body: requestBody,
+            mediaType: 'application/json',
+            errors: {
+                400: `The request is malformed (\`invalid_request\`), or the key's marketplace sells retail (\`wrong_commerce_model\`).
+                `,
+                401: `A missing or invalid API key, or a missing, expired or wrongly signed shopper credential.`,
+                403: `A write made with a publishable key, a store key or a connected app's key (\`forbidden\`, \`insufficient_scope\`), or a
+                business that has not applied or is not approved (\`buyer_not_approved\`).
+                `,
+                404: `The marketplace is not open, or the record is not the buyer's on this marketplace.`,
+                429: `Too many requests. Three distinct \`429\` codes: \`rate_limited\` (an abuse throttle — too many requests too fast; carries an \`X-RateLimit-Scope: abuse\` header and is NOT counted against your monthly quota), \`guest_limit_reached\` (the same per-address throttle, answered to a guest, a request with no shopper credential, whose per-address hourly budget at this store is lower than a signed-in shopper's) and \`quota_exceeded\` (your plan's monthly request allowance is reached).
+                \`guest_limit_reached\` carries \`details\`: \`scope\` is \`guest\`, \`bucket\` is \`browse\`, \`limit\` is the guest budget, \`window_seconds\` is \`3600\`, \`remaining\` is \`0\`, \`reset\` and \`retry_after\` say when the hour ends, \`signed_in_limit\` is the signed-in shopper's budget and \`sign_in_raises_limit\` is \`true\`. A storefront shows its sign-in prompt for this code. A signed-in shopper, and a guest whose budget is not lower than the signed-in one, get \`rate_limited\`.
+                On a throttle refusal (\`rate_limited\`, \`guest_limit_reached\`) \`X-RateLimit-Limit\`, \`X-RateLimit-Remaining\` and \`X-RateLimit-Reset\` describe the window that refused the request (the hour, the day or the per-address hour) and \`Retry-After\` is the time until it ends. On \`quota_exceeded\` they describe the monthly allowance.`,
+            },
+        });
+    }
+    /**
+     * Get the buyer's application and supplier terms
+     * Returns the signed-in shopper's business on this marketplace: its application status and, for every supplier it
+     * has dealt with, the terms that supplier gives it (payment terms, credit limit and the credit still available,
+     * whether the supplier has the account on hold). A supplier's terms start with no credit until the supplier grants it.
+     *
+     * @returns any The buyer
+     * @throws ApiError
+     */
+    public getMarketplaceB2BBuyer({
+        xAuthToken,
+        xExternalAuth,
+    }: {
+        /**
+         * The buyer's marketplace shopper session. Send exactly one of `x-auth-token` or `x-external-auth`; a request with both
+         * is refused (`400`) and one with neither is `401`.
+         *
+         */
+        xAuthToken?: string,
+        /**
+         * For a marketplace that signs in its shoppers itself: an assertion signed with the marketplace's signing secret,
+         * `<base64url claim>.<base64url HMAC-SHA256 of the claim>`, the claim being `{ external_id, iat, exp, email?, email_verified? }`
+         * with a lifetime of at most 300 seconds. A business applying this way must carry `email`; `email_verified: true` states
+         * that the marketplace has verified it, which a supplier needs before an existing customer record of that address is
+         * linked to the business. Send exactly one of `x-auth-token` or `x-external-auth`.
+         *
+         */
+        xExternalAuth?: string,
+    }): CancelablePromise<{
+        data?: MarketplaceB2bBuyer;
+    }> {
+        return this.httpRequest.request({
+            method: 'GET',
+            url: '/v1/marketplace/b2b/buyer',
+            headers: {
+                'x-auth-token': xAuthToken,
+                'x-external-auth': xExternalAuth,
+            },
+            errors: {
+                401: `A missing or invalid API key, or a missing, expired or wrongly signed shopper credential.`,
+                403: `A write made with a publishable key, a store key or a connected app's key (\`forbidden\`, \`insufficient_scope\`), or a
+                business that has not applied or is not approved (\`buyer_not_approved\`).
+                `,
+                404: `The marketplace is not open, or the record is not the buyer's on this marketplace.`,
+                429: `Too many requests. Three distinct \`429\` codes: \`rate_limited\` (an abuse throttle — too many requests too fast; carries an \`X-RateLimit-Scope: abuse\` header and is NOT counted against your monthly quota), \`guest_limit_reached\` (the same per-address throttle, answered to a guest, a request with no shopper credential, whose per-address hourly budget at this store is lower than a signed-in shopper's) and \`quota_exceeded\` (your plan's monthly request allowance is reached).
+                \`guest_limit_reached\` carries \`details\`: \`scope\` is \`guest\`, \`bucket\` is \`browse\`, \`limit\` is the guest budget, \`window_seconds\` is \`3600\`, \`remaining\` is \`0\`, \`reset\` and \`retry_after\` say when the hour ends, \`signed_in_limit\` is the signed-in shopper's budget and \`sign_in_raises_limit\` is \`true\`. A storefront shows its sign-in prompt for this code. A signed-in shopper, and a guest whose budget is not lower than the signed-in one, get \`rate_limited\`.
+                On a throttle refusal (\`rate_limited\`, \`guest_limit_reached\`) \`X-RateLimit-Limit\`, \`X-RateLimit-Remaining\` and \`X-RateLimit-Reset\` describe the window that refused the request (the hour, the day or the per-address hour) and \`Retry-After\` is the time until it ends. On \`quota_exceeded\` they describe the monthly allowance.`,
+            },
+        });
+    }
+    /**
+     * Price a wholesale basket
+     * Returns, per line, the price the buyer would pay each supplier and whether the line can be ordered as it stands.
+     * An approved buyer gets the price its own terms with the supplier give it (its assigned price list, then its tier,
+     * then the supplier's default wholesale list); before its first order with a supplier, the supplier's default
+     * wholesale list. A guest, or a business not yet approved, sees prices only where the marketplace shows prices to
+     * guests, and then only the default wholesale list; `prices_visible` says which. Nothing is created.
+     *
+     * A line that cannot be ordered carries `purchasable: false` and a `reason`: `variant_unavailable` (not sold on this
+     * marketplace), `sign_in_to_see_prices`, `buyer_not_approved`, `not_priced`, `currency_mismatch`, `buyer_on_hold`,
+     * `below_moq`, `pack_size`, `above_max_quantity`. The same variant twice is one line with the quantities added.
+     * `suppliers` gives each supplier's subtotal of the priced lines and whether it is below the marketplace's minimum
+     * order value. Accepts a publishable key.
+     *
+     * @returns any Prices
+     * @throws ApiError
+     */
+    public getMarketplaceB2BPrices({
+        requestBody,
+        xAuthToken,
+        xExternalAuth,
+    }: {
+        requestBody: MarketplaceB2bLines,
+        /**
+         * The buyer's marketplace shopper session. Without it the call is a guest's.
+         */
+        xAuthToken?: string,
+        /**
+         * For a marketplace that signs in its shoppers itself: an assertion signed with the marketplace's signing secret,
+         * `<base64url claim>.<base64url HMAC-SHA256 of the claim>`, the claim being `{ external_id, iat, exp, email?, email_verified? }`
+         * with a lifetime of at most 300 seconds. A business applying this way must carry `email`; `email_verified: true` states
+         * that the marketplace has verified it, which a supplier needs before an existing customer record of that address is
+         * linked to the business. Send exactly one of `x-auth-token` or `x-external-auth`.
+         *
+         */
+        xExternalAuth?: string,
+    }): CancelablePromise<{
+        data?: MarketplaceB2bPrices;
+    }> {
+        return this.httpRequest.request({
+            method: 'POST',
+            url: '/v1/marketplace/b2b/prices',
+            headers: {
+                'x-auth-token': xAuthToken,
+                'x-external-auth': xExternalAuth,
+            },
+            body: requestBody,
+            mediaType: 'application/json',
+            errors: {
+                400: `The request is malformed (\`invalid_request\`), or the key's marketplace sells retail (\`wrong_commerce_model\`).
+                `,
+                401: `A missing or invalid API key, or a missing, expired or wrongly signed shopper credential.`,
+                403: `A write made with a publishable key, a store key or a connected app's key (\`forbidden\`, \`insufficient_scope\`), or a
+                business that has not applied or is not approved (\`buyer_not_approved\`).
+                `,
+                404: `The marketplace is not open, or the record is not the buyer's on this marketplace.`,
+                429: `Too many requests. Three distinct \`429\` codes: \`rate_limited\` (an abuse throttle — too many requests too fast; carries an \`X-RateLimit-Scope: abuse\` header and is NOT counted against your monthly quota), \`guest_limit_reached\` (the same per-address throttle, answered to a guest, a request with no shopper credential, whose per-address hourly budget at this store is lower than a signed-in shopper's) and \`quota_exceeded\` (your plan's monthly request allowance is reached).
+                \`guest_limit_reached\` carries \`details\`: \`scope\` is \`guest\`, \`bucket\` is \`browse\`, \`limit\` is the guest budget, \`window_seconds\` is \`3600\`, \`remaining\` is \`0\`, \`reset\` and \`retry_after\` say when the hour ends, \`signed_in_limit\` is the signed-in shopper's budget and \`sign_in_raises_limit\` is \`true\`. A storefront shows its sign-in prompt for this code. A signed-in shopper, and a guest whose budget is not lower than the signed-in one, get \`rate_limited\`.
+                On a throttle refusal (\`rate_limited\`, \`guest_limit_reached\`) \`X-RateLimit-Limit\`, \`X-RateLimit-Remaining\` and \`X-RateLimit-Reset\` describe the window that refused the request (the hour, the day or the per-address hour) and \`Retry-After\` is the time until it ends. On \`quota_exceeded\` they describe the monthly allowance.`,
+            },
+        });
+    }
+    /**
+     * Place a wholesale order across suppliers
+     * Places one order across the marketplace's suppliers: one purchase order per supplier, each priced by that
+     * supplier's terms for the buyer and settled by that supplier's policy. A supplier that takes payment now adds its
+     * total to `amount_due_now`, which is charged once on the marketplace's payment account (`client_secret` confirms it
+     * in the browser); a supplier on credit terms issues an invoice instead; an order over the buyer's approval
+     * threshold waits for the buyer's approver.
+     *
+     * All or nothing: if any supplier cannot take its part (no wholesale price, below its minimum quantity, not a
+     * whole number of packs, over the credit limit, below the marketplace's minimum order value, the account on hold,
+     * a product no longer sold here) nothing is created and the answer is `409 checkout_blocked` with one entry per
+     * supplier in `error.details.suppliers`. Requires an Idempotency-Key: the same key and lines answer with the first
+     * answer (`replayed: true`); the same key with other lines is `409 idempotency_conflict`. A request may be signed
+     * (X-Signature and X-Timestamp) with the marketplace's signing secret; a signature that is sent is always verified.
+     *
+     * @returns any The same Idempotency-Key and lines; the first answer is returned
+     * @throws ApiError
+     */
+    public marketplaceB2BCheckout({
+        idempotencyKey,
+        requestBody,
+        xAuthToken,
+        xExternalAuth,
+    }: {
+        /**
+         * Up to 200 characters. The same key and request answer with the first answer; the same key with another request is refused.
+         */
+        idempotencyKey: string,
+        requestBody: (MarketplaceB2bLines & {
+            shipping_address?: string | null;
+            note?: string | null;
+        }),
+        /**
+         * The buyer's marketplace shopper session. Send exactly one of `x-auth-token` or `x-external-auth`; a request with both
+         * is refused (`400`) and one with neither is `401`.
+         *
+         */
+        xAuthToken?: string,
+        /**
+         * For a marketplace that signs in its shoppers itself: an assertion signed with the marketplace's signing secret,
+         * `<base64url claim>.<base64url HMAC-SHA256 of the claim>`, the claim being `{ external_id, iat, exp, email?, email_verified? }`
+         * with a lifetime of at most 300 seconds. A business applying this way must carry `email`; `email_verified: true` states
+         * that the marketplace has verified it, which a supplier needs before an existing customer record of that address is
+         * linked to the business. Send exactly one of `x-auth-token` or `x-external-auth`.
+         *
+         */
+        xExternalAuth?: string,
+    }): CancelablePromise<{
+        data?: MarketplaceB2bCheckout;
+    }> {
+        return this.httpRequest.request({
+            method: 'POST',
+            url: '/v1/marketplace/b2b/checkout',
+            headers: {
+                'x-auth-token': xAuthToken,
+                'x-external-auth': xExternalAuth,
+                'Idempotency-Key': idempotencyKey,
+            },
+            body: requestBody,
+            mediaType: 'application/json',
+            errors: {
+                400: `The request is malformed (\`invalid_request\`), or the key's marketplace sells retail (\`wrong_commerce_model\`).
+                `,
+                401: `A missing or invalid API key, or a missing, expired or wrongly signed shopper credential.`,
+                403: `A write made with a publishable key, a store key or a connected app's key (\`forbidden\`, \`insufficient_scope\`), or a
+                business that has not applied or is not approved (\`buyer_not_approved\`).
+                `,
+                404: `The marketplace is not open, or the record is not the buyer's on this marketplace.`,
+                409: `The request cannot go through as it stands: \`checkout_blocked\` or \`rfq_blocked\` (with \`error.details.suppliers\`,
+                one entry per supplier: \`store_id\`, \`store_name\`, \`code\`, \`message\`), \`idempotency_conflict\`, \`provider_not_live\`,
+                or a quote that cannot be accepted or declined (\`quote_expired\`, \`currency_mismatch\`, \`below_min_order_value\`,
+                \`quote_not_acceptable\`, \`quote_not_open\`, \`supplier_not_in_marketplace\`).
+                `,
+                429: `Too many requests. Three distinct \`429\` codes: \`rate_limited\` (an abuse throttle — too many requests too fast; carries an \`X-RateLimit-Scope: abuse\` header and is NOT counted against your monthly quota), \`guest_limit_reached\` (the same per-address throttle, answered to a guest, a request with no shopper credential, whose per-address hourly budget at this store is lower than a signed-in shopper's) and \`quota_exceeded\` (your plan's monthly request allowance is reached).
+                \`guest_limit_reached\` carries \`details\`: \`scope\` is \`guest\`, \`bucket\` is \`browse\`, \`limit\` is the guest budget, \`window_seconds\` is \`3600\`, \`remaining\` is \`0\`, \`reset\` and \`retry_after\` say when the hour ends, \`signed_in_limit\` is the signed-in shopper's budget and \`sign_in_raises_limit\` is \`true\`. A storefront shows its sign-in prompt for this code. A signed-in shopper, and a guest whose budget is not lower than the signed-in one, get \`rate_limited\`.
+                On a throttle refusal (\`rate_limited\`, \`guest_limit_reached\`) \`X-RateLimit-Limit\`, \`X-RateLimit-Remaining\` and \`X-RateLimit-Reset\` describe the window that refused the request (the hour, the day or the per-address hour) and \`Retry-After\` is the time until it ends. On \`quota_exceeded\` they describe the monthly allowance.`,
+                502: `The payment provider did not answer; retry with the same Idempotency-Key`,
+            },
+        });
+    }
+    /**
+     * Ask several suppliers for quotes
+     * Sends one request for quote to each supplier whose products are in the lines, all sharing one `rfq_group_id`.
+     * Each supplier answers with its own quote. All or nothing: a product not sold on this marketplace, or a supplier
+     * that cannot take the business, creates nothing and answers `409 rfq_blocked` with one entry per supplier in
+     * `error.details.suppliers`. Requires an Idempotency-Key, replayed as checkout's is.
+     *
+     * @returns any The same Idempotency-Key and lines; the first answer is returned
+     * @throws ApiError
+     */
+    public createMarketplaceB2BRfqs({
+        idempotencyKey,
+        requestBody,
+        xAuthToken,
+        xExternalAuth,
+    }: {
+        /**
+         * Up to 200 characters. The same key and request answer with the first answer; the same key with another request is refused.
+         */
+        idempotencyKey: string,
+        requestBody: (MarketplaceB2bLines & {
+            note?: string | null;
+            /**
+             * When the request closes; in the future and within a year.
+             */
+            expires_at?: string | null;
+        }),
+        /**
+         * The buyer's marketplace shopper session. Send exactly one of `x-auth-token` or `x-external-auth`; a request with both
+         * is refused (`400`) and one with neither is `401`.
+         *
+         */
+        xAuthToken?: string,
+        /**
+         * For a marketplace that signs in its shoppers itself: an assertion signed with the marketplace's signing secret,
+         * `<base64url claim>.<base64url HMAC-SHA256 of the claim>`, the claim being `{ external_id, iat, exp, email?, email_verified? }`
+         * with a lifetime of at most 300 seconds. A business applying this way must carry `email`; `email_verified: true` states
+         * that the marketplace has verified it, which a supplier needs before an existing customer record of that address is
+         * linked to the business. Send exactly one of `x-auth-token` or `x-external-auth`.
+         *
+         */
+        xExternalAuth?: string,
+    }): CancelablePromise<{
+        data?: MarketplaceB2bRfqResult;
+    }> {
+        return this.httpRequest.request({
+            method: 'POST',
+            url: '/v1/marketplace/b2b/rfqs',
+            headers: {
+                'x-auth-token': xAuthToken,
+                'x-external-auth': xExternalAuth,
+                'Idempotency-Key': idempotencyKey,
+            },
+            body: requestBody,
+            mediaType: 'application/json',
+            errors: {
+                400: `The request is malformed (\`invalid_request\`), or the key's marketplace sells retail (\`wrong_commerce_model\`).
+                `,
+                401: `A missing or invalid API key, or a missing, expired or wrongly signed shopper credential.`,
+                403: `A write made with a publishable key, a store key or a connected app's key (\`forbidden\`, \`insufficient_scope\`), or a
+                business that has not applied or is not approved (\`buyer_not_approved\`).
+                `,
+                404: `The marketplace is not open, or the record is not the buyer's on this marketplace.`,
+                409: `The request cannot go through as it stands: \`checkout_blocked\` or \`rfq_blocked\` (with \`error.details.suppliers\`,
+                one entry per supplier: \`store_id\`, \`store_name\`, \`code\`, \`message\`), \`idempotency_conflict\`, \`provider_not_live\`,
+                or a quote that cannot be accepted or declined (\`quote_expired\`, \`currency_mismatch\`, \`below_min_order_value\`,
+                \`quote_not_acceptable\`, \`quote_not_open\`, \`supplier_not_in_marketplace\`).
+                `,
+                429: `Too many requests. Three distinct \`429\` codes: \`rate_limited\` (an abuse throttle — too many requests too fast; carries an \`X-RateLimit-Scope: abuse\` header and is NOT counted against your monthly quota), \`guest_limit_reached\` (the same per-address throttle, answered to a guest, a request with no shopper credential, whose per-address hourly budget at this store is lower than a signed-in shopper's) and \`quota_exceeded\` (your plan's monthly request allowance is reached).
+                \`guest_limit_reached\` carries \`details\`: \`scope\` is \`guest\`, \`bucket\` is \`browse\`, \`limit\` is the guest budget, \`window_seconds\` is \`3600\`, \`remaining\` is \`0\`, \`reset\` and \`retry_after\` say when the hour ends, \`signed_in_limit\` is the signed-in shopper's budget and \`sign_in_raises_limit\` is \`true\`. A storefront shows its sign-in prompt for this code. A signed-in shopper, and a guest whose budget is not lower than the signed-in one, get \`rate_limited\`.
+                On a throttle refusal (\`rate_limited\`, \`guest_limit_reached\`) \`X-RateLimit-Limit\`, \`X-RateLimit-Remaining\` and \`X-RateLimit-Reset\` describe the window that refused the request (the hour, the day or the per-address hour) and \`Retry-After\` is the time until it ends. On \`quota_exceeded\` they describe the monthly allowance.`,
+            },
+        });
+    }
+    /**
+     * List the buyer's requests for quote
+     * Returns the buyer's requests for quote on this marketplace, newest first, each with the quotes its supplier has
+     * sent for it. Returns the 100 most recent requests; the list is not paginated.
+     *
+     * @returns any Requests for quote
+     * @throws ApiError
+     */
+    public listMarketplaceB2BRfqs({
+        xAuthToken,
+        xExternalAuth,
+    }: {
+        /**
+         * The buyer's marketplace shopper session. Send exactly one of `x-auth-token` or `x-external-auth`; a request with both
+         * is refused (`400`) and one with neither is `401`.
+         *
+         */
+        xAuthToken?: string,
+        /**
+         * For a marketplace that signs in its shoppers itself: an assertion signed with the marketplace's signing secret,
+         * `<base64url claim>.<base64url HMAC-SHA256 of the claim>`, the claim being `{ external_id, iat, exp, email?, email_verified? }`
+         * with a lifetime of at most 300 seconds. A business applying this way must carry `email`; `email_verified: true` states
+         * that the marketplace has verified it, which a supplier needs before an existing customer record of that address is
+         * linked to the business. Send exactly one of `x-auth-token` or `x-external-auth`.
+         *
+         */
+        xExternalAuth?: string,
+    }): CancelablePromise<{
+        data?: Array<MarketplaceB2bRfq>;
+    }> {
+        return this.httpRequest.request({
+            method: 'GET',
+            url: '/v1/marketplace/b2b/rfqs',
+            headers: {
+                'x-auth-token': xAuthToken,
+                'x-external-auth': xExternalAuth,
+            },
+            errors: {
+                401: `A missing or invalid API key, or a missing, expired or wrongly signed shopper credential.`,
+                403: `A write made with a publishable key, a store key or a connected app's key (\`forbidden\`, \`insufficient_scope\`), or a
+                business that has not applied or is not approved (\`buyer_not_approved\`).
+                `,
+                429: `Too many requests. Three distinct \`429\` codes: \`rate_limited\` (an abuse throttle — too many requests too fast; carries an \`X-RateLimit-Scope: abuse\` header and is NOT counted against your monthly quota), \`guest_limit_reached\` (the same per-address throttle, answered to a guest, a request with no shopper credential, whose per-address hourly budget at this store is lower than a signed-in shopper's) and \`quota_exceeded\` (your plan's monthly request allowance is reached).
+                \`guest_limit_reached\` carries \`details\`: \`scope\` is \`guest\`, \`bucket\` is \`browse\`, \`limit\` is the guest budget, \`window_seconds\` is \`3600\`, \`remaining\` is \`0\`, \`reset\` and \`retry_after\` say when the hour ends, \`signed_in_limit\` is the signed-in shopper's budget and \`sign_in_raises_limit\` is \`true\`. A storefront shows its sign-in prompt for this code. A signed-in shopper, and a guest whose budget is not lower than the signed-in one, get \`rate_limited\`.
+                On a throttle refusal (\`rate_limited\`, \`guest_limit_reached\`) \`X-RateLimit-Limit\`, \`X-RateLimit-Remaining\` and \`X-RateLimit-Reset\` describe the window that refused the request (the hour, the day or the per-address hour) and \`Retry-After\` is the time until it ends. On \`quota_exceeded\` they describe the monthly allowance.`,
+            },
+        });
+    }
+    /**
+     * Get one request for quote
+     * Returns one of the buyer's requests for quote with the quotes its supplier has sent for it.
+     * @returns any The request for quote
+     * @throws ApiError
+     */
+    public getMarketplaceB2BRfq({
+        id,
+        xAuthToken,
+        xExternalAuth,
+    }: {
+        id: string,
+        /**
+         * The buyer's marketplace shopper session. Send exactly one of `x-auth-token` or `x-external-auth`; a request with both
+         * is refused (`400`) and one with neither is `401`.
+         *
+         */
+        xAuthToken?: string,
+        /**
+         * For a marketplace that signs in its shoppers itself: an assertion signed with the marketplace's signing secret,
+         * `<base64url claim>.<base64url HMAC-SHA256 of the claim>`, the claim being `{ external_id, iat, exp, email?, email_verified? }`
+         * with a lifetime of at most 300 seconds. A business applying this way must carry `email`; `email_verified: true` states
+         * that the marketplace has verified it, which a supplier needs before an existing customer record of that address is
+         * linked to the business. Send exactly one of `x-auth-token` or `x-external-auth`.
+         *
+         */
+        xExternalAuth?: string,
+    }): CancelablePromise<{
+        data?: MarketplaceB2bRfq;
+    }> {
+        return this.httpRequest.request({
+            method: 'GET',
+            url: '/v1/marketplace/b2b/rfqs/{id}',
+            path: {
+                'id': id,
+            },
+            headers: {
+                'x-auth-token': xAuthToken,
+                'x-external-auth': xExternalAuth,
+            },
+            errors: {
+                400: `The request is malformed (\`invalid_request\`), or the key's marketplace sells retail (\`wrong_commerce_model\`).
+                `,
+                401: `A missing or invalid API key, or a missing, expired or wrongly signed shopper credential.`,
+                403: `A write made with a publishable key, a store key or a connected app's key (\`forbidden\`, \`insufficient_scope\`), or a
+                business that has not applied or is not approved (\`buyer_not_approved\`).
+                `,
+                404: `The marketplace is not open, or the record is not the buyer's on this marketplace.`,
+                429: `Too many requests. Three distinct \`429\` codes: \`rate_limited\` (an abuse throttle — too many requests too fast; carries an \`X-RateLimit-Scope: abuse\` header and is NOT counted against your monthly quota), \`guest_limit_reached\` (the same per-address throttle, answered to a guest, a request with no shopper credential, whose per-address hourly budget at this store is lower than a signed-in shopper's) and \`quota_exceeded\` (your plan's monthly request allowance is reached).
+                \`guest_limit_reached\` carries \`details\`: \`scope\` is \`guest\`, \`bucket\` is \`browse\`, \`limit\` is the guest budget, \`window_seconds\` is \`3600\`, \`remaining\` is \`0\`, \`reset\` and \`retry_after\` say when the hour ends, \`signed_in_limit\` is the signed-in shopper's budget and \`sign_in_raises_limit\` is \`true\`. A storefront shows its sign-in prompt for this code. A signed-in shopper, and a guest whose budget is not lower than the signed-in one, get \`rate_limited\`.
+                On a throttle refusal (\`rate_limited\`, \`guest_limit_reached\`) \`X-RateLimit-Limit\`, \`X-RateLimit-Remaining\` and \`X-RateLimit-Reset\` describe the window that refused the request (the hour, the day or the per-address hour) and \`Retry-After\` is the time until it ends. On \`quota_exceeded\` they describe the monthly allowance.`,
+            },
+        });
+    }
+    /**
+     * Accept a supplier's quote
+     * Accepts a quote the supplier has sent. The supplier's purchase order is created and recorded on the marketplace
+     * as an order of its own (`group_id`); nothing is charged now (`settlement: invoice`): the supplier confirms the
+     * order and its invoice is paid through the marketplace. A quote at or over the buyer's approval threshold waits
+     * for the buyer's approver (`status: approval_pending`). Accepting again answers with the same order
+     * (`replayed: true`). Refused with a sentence when the quote has expired (`quote_expired`), is in another currency
+     * than the marketplace's (`currency_mismatch`), is below the marketplace's minimum order value
+     * (`below_min_order_value`), or can no longer be accepted (`quote_not_acceptable`).
+     *
+     * @returns any Accepted, or waiting for the buyer's approver
+     * @throws ApiError
+     */
+    public acceptMarketplaceB2BQuote({
+        id,
+        xAuthToken,
+        xExternalAuth,
+    }: {
+        id: string,
+        /**
+         * The buyer's marketplace shopper session. Send exactly one of `x-auth-token` or `x-external-auth`; a request with both
+         * is refused (`400`) and one with neither is `401`.
+         *
+         */
+        xAuthToken?: string,
+        /**
+         * For a marketplace that signs in its shoppers itself: an assertion signed with the marketplace's signing secret,
+         * `<base64url claim>.<base64url HMAC-SHA256 of the claim>`, the claim being `{ external_id, iat, exp, email?, email_verified? }`
+         * with a lifetime of at most 300 seconds. A business applying this way must carry `email`; `email_verified: true` states
+         * that the marketplace has verified it, which a supplier needs before an existing customer record of that address is
+         * linked to the business. Send exactly one of `x-auth-token` or `x-external-auth`.
+         *
+         */
+        xExternalAuth?: string,
+    }): CancelablePromise<{
+        data?: MarketplaceB2bQuoteAcceptance;
+    }> {
+        return this.httpRequest.request({
+            method: 'POST',
+            url: '/v1/marketplace/b2b/quotes/{id}/accept',
+            path: {
+                'id': id,
+            },
+            headers: {
+                'x-auth-token': xAuthToken,
+                'x-external-auth': xExternalAuth,
+            },
+            errors: {
+                400: `The request is malformed (\`invalid_request\`), or the key's marketplace sells retail (\`wrong_commerce_model\`).
+                `,
+                401: `A missing or invalid API key, or a missing, expired or wrongly signed shopper credential.`,
+                403: `A write made with a publishable key, a store key or a connected app's key (\`forbidden\`, \`insufficient_scope\`), or a
+                business that has not applied or is not approved (\`buyer_not_approved\`).
+                `,
+                404: `The marketplace is not open, or the record is not the buyer's on this marketplace.`,
+                409: `The request cannot go through as it stands: \`checkout_blocked\` or \`rfq_blocked\` (with \`error.details.suppliers\`,
+                one entry per supplier: \`store_id\`, \`store_name\`, \`code\`, \`message\`), \`idempotency_conflict\`, \`provider_not_live\`,
+                or a quote that cannot be accepted or declined (\`quote_expired\`, \`currency_mismatch\`, \`below_min_order_value\`,
+                \`quote_not_acceptable\`, \`quote_not_open\`, \`supplier_not_in_marketplace\`).
+                `,
+                429: `Too many requests. Three distinct \`429\` codes: \`rate_limited\` (an abuse throttle — too many requests too fast; carries an \`X-RateLimit-Scope: abuse\` header and is NOT counted against your monthly quota), \`guest_limit_reached\` (the same per-address throttle, answered to a guest, a request with no shopper credential, whose per-address hourly budget at this store is lower than a signed-in shopper's) and \`quota_exceeded\` (your plan's monthly request allowance is reached).
+                \`guest_limit_reached\` carries \`details\`: \`scope\` is \`guest\`, \`bucket\` is \`browse\`, \`limit\` is the guest budget, \`window_seconds\` is \`3600\`, \`remaining\` is \`0\`, \`reset\` and \`retry_after\` say when the hour ends, \`signed_in_limit\` is the signed-in shopper's budget and \`sign_in_raises_limit\` is \`true\`. A storefront shows its sign-in prompt for this code. A signed-in shopper, and a guest whose budget is not lower than the signed-in one, get \`rate_limited\`.
+                On a throttle refusal (\`rate_limited\`, \`guest_limit_reached\`) \`X-RateLimit-Limit\`, \`X-RateLimit-Remaining\` and \`X-RateLimit-Reset\` describe the window that refused the request (the hour, the day or the per-address hour) and \`Retry-After\` is the time until it ends. On \`quota_exceeded\` they describe the monthly allowance.`,
+            },
+        });
+    }
+    /**
+     * Decline a supplier's quote
+     * Declines a quote the supplier has sent. Declining again answers the same (`replayed: true`); an accepted quote cannot be
+     * declined (`409 quote_not_open`).
+     *
+     * @returns any Declined
+     * @throws ApiError
+     */
+    public rejectMarketplaceB2BQuote({
+        id,
+        xAuthToken,
+        xExternalAuth,
+    }: {
+        id: string,
+        /**
+         * The buyer's marketplace shopper session. Send exactly one of `x-auth-token` or `x-external-auth`; a request with both
+         * is refused (`400`) and one with neither is `401`.
+         *
+         */
+        xAuthToken?: string,
+        /**
+         * For a marketplace that signs in its shoppers itself: an assertion signed with the marketplace's signing secret,
+         * `<base64url claim>.<base64url HMAC-SHA256 of the claim>`, the claim being `{ external_id, iat, exp, email?, email_verified? }`
+         * with a lifetime of at most 300 seconds. A business applying this way must carry `email`; `email_verified: true` states
+         * that the marketplace has verified it, which a supplier needs before an existing customer record of that address is
+         * linked to the business. Send exactly one of `x-auth-token` or `x-external-auth`.
+         *
+         */
+        xExternalAuth?: string,
+    }): CancelablePromise<{
+        data?: {
+            quote_id?: string;
+            status?: 'rejected';
+            replayed?: boolean;
+        };
+    }> {
+        return this.httpRequest.request({
+            method: 'POST',
+            url: '/v1/marketplace/b2b/quotes/{id}/reject',
+            path: {
+                'id': id,
+            },
+            headers: {
+                'x-auth-token': xAuthToken,
+                'x-external-auth': xExternalAuth,
+            },
+            errors: {
+                400: `The request is malformed (\`invalid_request\`), or the key's marketplace sells retail (\`wrong_commerce_model\`).
+                `,
+                401: `A missing or invalid API key, or a missing, expired or wrongly signed shopper credential.`,
+                403: `A write made with a publishable key, a store key or a connected app's key (\`forbidden\`, \`insufficient_scope\`), or a
+                business that has not applied or is not approved (\`buyer_not_approved\`).
+                `,
+                404: `The marketplace is not open, or the record is not the buyer's on this marketplace.`,
+                409: `The request cannot go through as it stands: \`checkout_blocked\` or \`rfq_blocked\` (with \`error.details.suppliers\`,
+                one entry per supplier: \`store_id\`, \`store_name\`, \`code\`, \`message\`), \`idempotency_conflict\`, \`provider_not_live\`,
+                or a quote that cannot be accepted or declined (\`quote_expired\`, \`currency_mismatch\`, \`below_min_order_value\`,
+                \`quote_not_acceptable\`, \`quote_not_open\`, \`supplier_not_in_marketplace\`).
+                `,
+                429: `Too many requests. Three distinct \`429\` codes: \`rate_limited\` (an abuse throttle — too many requests too fast; carries an \`X-RateLimit-Scope: abuse\` header and is NOT counted against your monthly quota), \`guest_limit_reached\` (the same per-address throttle, answered to a guest, a request with no shopper credential, whose per-address hourly budget at this store is lower than a signed-in shopper's) and \`quota_exceeded\` (your plan's monthly request allowance is reached).
+                \`guest_limit_reached\` carries \`details\`: \`scope\` is \`guest\`, \`bucket\` is \`browse\`, \`limit\` is the guest budget, \`window_seconds\` is \`3600\`, \`remaining\` is \`0\`, \`reset\` and \`retry_after\` say when the hour ends, \`signed_in_limit\` is the signed-in shopper's budget and \`sign_in_raises_limit\` is \`true\`. A storefront shows its sign-in prompt for this code. A signed-in shopper, and a guest whose budget is not lower than the signed-in one, get \`rate_limited\`.
+                On a throttle refusal (\`rate_limited\`, \`guest_limit_reached\`) \`X-RateLimit-Limit\`, \`X-RateLimit-Remaining\` and \`X-RateLimit-Reset\` describe the window that refused the request (the hour, the day or the per-address hour) and \`Retry-After\` is the time until it ends. On \`quota_exceeded\` they describe the monthly allowance.`,
+            },
+        });
+    }
+    /**
+     * List the buyer's wholesale orders
+     * Returns the buyer's orders on this marketplace, newest first, each with one purchase order per supplier.
+     * Returns the 100 most recent orders; the list is not paginated.
+     *
+     * @returns any Orders
+     * @throws ApiError
+     */
+    public listMarketplaceB2BOrders({
+        xAuthToken,
+        xExternalAuth,
+    }: {
+        /**
+         * The buyer's marketplace shopper session. Send exactly one of `x-auth-token` or `x-external-auth`; a request with both
+         * is refused (`400`) and one with neither is `401`.
+         *
+         */
+        xAuthToken?: string,
+        /**
+         * For a marketplace that signs in its shoppers itself: an assertion signed with the marketplace's signing secret,
+         * `<base64url claim>.<base64url HMAC-SHA256 of the claim>`, the claim being `{ external_id, iat, exp, email?, email_verified? }`
+         * with a lifetime of at most 300 seconds. A business applying this way must carry `email`; `email_verified: true` states
+         * that the marketplace has verified it, which a supplier needs before an existing customer record of that address is
+         * linked to the business. Send exactly one of `x-auth-token` or `x-external-auth`.
+         *
+         */
+        xExternalAuth?: string,
+    }): CancelablePromise<{
+        data?: Array<MarketplaceB2bOrder>;
+    }> {
+        return this.httpRequest.request({
+            method: 'GET',
+            url: '/v1/marketplace/b2b/orders',
+            headers: {
+                'x-auth-token': xAuthToken,
+                'x-external-auth': xExternalAuth,
+            },
+            errors: {
+                401: `A missing or invalid API key, or a missing, expired or wrongly signed shopper credential.`,
+                403: `A write made with a publishable key, a store key or a connected app's key (\`forbidden\`, \`insufficient_scope\`), or a
+                business that has not applied or is not approved (\`buyer_not_approved\`).
+                `,
+                429: `Too many requests. Three distinct \`429\` codes: \`rate_limited\` (an abuse throttle — too many requests too fast; carries an \`X-RateLimit-Scope: abuse\` header and is NOT counted against your monthly quota), \`guest_limit_reached\` (the same per-address throttle, answered to a guest, a request with no shopper credential, whose per-address hourly budget at this store is lower than a signed-in shopper's) and \`quota_exceeded\` (your plan's monthly request allowance is reached).
+                \`guest_limit_reached\` carries \`details\`: \`scope\` is \`guest\`, \`bucket\` is \`browse\`, \`limit\` is the guest budget, \`window_seconds\` is \`3600\`, \`remaining\` is \`0\`, \`reset\` and \`retry_after\` say when the hour ends, \`signed_in_limit\` is the signed-in shopper's budget and \`sign_in_raises_limit\` is \`true\`. A storefront shows its sign-in prompt for this code. A signed-in shopper, and a guest whose budget is not lower than the signed-in one, get \`rate_limited\`.
+                On a throttle refusal (\`rate_limited\`, \`guest_limit_reached\`) \`X-RateLimit-Limit\`, \`X-RateLimit-Remaining\` and \`X-RateLimit-Reset\` describe the window that refused the request (the hour, the day or the per-address hour) and \`Retry-After\` is the time until it ends. On \`quota_exceeded\` they describe the monthly allowance.`,
+            },
+        });
+    }
+    /**
+     * Get one wholesale order
+     * Returns one of the buyer's orders on this marketplace with its purchase order per supplier.
+     * @returns any The order
+     * @throws ApiError
+     */
+    public getMarketplaceB2BOrder({
+        id,
+        xAuthToken,
+        xExternalAuth,
+    }: {
+        id: string,
+        /**
+         * The buyer's marketplace shopper session. Send exactly one of `x-auth-token` or `x-external-auth`; a request with both
+         * is refused (`400`) and one with neither is `401`.
+         *
+         */
+        xAuthToken?: string,
+        /**
+         * For a marketplace that signs in its shoppers itself: an assertion signed with the marketplace's signing secret,
+         * `<base64url claim>.<base64url HMAC-SHA256 of the claim>`, the claim being `{ external_id, iat, exp, email?, email_verified? }`
+         * with a lifetime of at most 300 seconds. A business applying this way must carry `email`; `email_verified: true` states
+         * that the marketplace has verified it, which a supplier needs before an existing customer record of that address is
+         * linked to the business. Send exactly one of `x-auth-token` or `x-external-auth`.
+         *
+         */
+        xExternalAuth?: string,
+    }): CancelablePromise<{
+        data?: MarketplaceB2bOrder;
+    }> {
+        return this.httpRequest.request({
+            method: 'GET',
+            url: '/v1/marketplace/b2b/orders/{id}',
+            path: {
+                'id': id,
+            },
+            headers: {
+                'x-auth-token': xAuthToken,
+                'x-external-auth': xExternalAuth,
+            },
+            errors: {
+                400: `The request is malformed (\`invalid_request\`), or the key's marketplace sells retail (\`wrong_commerce_model\`).
+                `,
+                401: `A missing or invalid API key, or a missing, expired or wrongly signed shopper credential.`,
+                403: `A write made with a publishable key, a store key or a connected app's key (\`forbidden\`, \`insufficient_scope\`), or a
+                business that has not applied or is not approved (\`buyer_not_approved\`).
+                `,
+                404: `The marketplace is not open, or the record is not the buyer's on this marketplace.`,
+                429: `Too many requests. Three distinct \`429\` codes: \`rate_limited\` (an abuse throttle — too many requests too fast; carries an \`X-RateLimit-Scope: abuse\` header and is NOT counted against your monthly quota), \`guest_limit_reached\` (the same per-address throttle, answered to a guest, a request with no shopper credential, whose per-address hourly budget at this store is lower than a signed-in shopper's) and \`quota_exceeded\` (your plan's monthly request allowance is reached).
+                \`guest_limit_reached\` carries \`details\`: \`scope\` is \`guest\`, \`bucket\` is \`browse\`, \`limit\` is the guest budget, \`window_seconds\` is \`3600\`, \`remaining\` is \`0\`, \`reset\` and \`retry_after\` say when the hour ends, \`signed_in_limit\` is the signed-in shopper's budget and \`sign_in_raises_limit\` is \`true\`. A storefront shows its sign-in prompt for this code. A signed-in shopper, and a guest whose budget is not lower than the signed-in one, get \`rate_limited\`.
+                On a throttle refusal (\`rate_limited\`, \`guest_limit_reached\`) \`X-RateLimit-Limit\`, \`X-RateLimit-Remaining\` and \`X-RateLimit-Reset\` describe the window that refused the request (the hour, the day or the per-address hour) and \`Retry-After\` is the time until it ends. On \`quota_exceeded\` they describe the monthly allowance.`,
+            },
+        });
+    }
+    /**
+     * List the buyer's invoices from the marketplace's suppliers
+     * Returns the invoices the marketplace's suppliers have issued to the buyer, newest first, with the amount still
+     * due. `paid_through_marketplace` is true for an invoice that is paid through the marketplace. Returns the 100 most
+     * recent invoices; the list is not paginated.
+     *
+     * @returns any Invoices
+     * @throws ApiError
+     */
+    public listMarketplaceB2BInvoices({
+        xAuthToken,
+        xExternalAuth,
+    }: {
+        /**
+         * The buyer's marketplace shopper session. Send exactly one of `x-auth-token` or `x-external-auth`; a request with both
+         * is refused (`400`) and one with neither is `401`.
+         *
+         */
+        xAuthToken?: string,
+        /**
+         * For a marketplace that signs in its shoppers itself: an assertion signed with the marketplace's signing secret,
+         * `<base64url claim>.<base64url HMAC-SHA256 of the claim>`, the claim being `{ external_id, iat, exp, email?, email_verified? }`
+         * with a lifetime of at most 300 seconds. A business applying this way must carry `email`; `email_verified: true` states
+         * that the marketplace has verified it, which a supplier needs before an existing customer record of that address is
+         * linked to the business. Send exactly one of `x-auth-token` or `x-external-auth`.
+         *
+         */
+        xExternalAuth?: string,
+    }): CancelablePromise<{
+        data?: Array<MarketplaceB2bInvoice>;
+    }> {
+        return this.httpRequest.request({
+            method: 'GET',
+            url: '/v1/marketplace/b2b/invoices',
+            headers: {
+                'x-auth-token': xAuthToken,
+                'x-external-auth': xExternalAuth,
+            },
+            errors: {
+                401: `A missing or invalid API key, or a missing, expired or wrongly signed shopper credential.`,
+                403: `A write made with a publishable key, a store key or a connected app's key (\`forbidden\`, \`insufficient_scope\`), or a
+                business that has not applied or is not approved (\`buyer_not_approved\`).
+                `,
+                429: `Too many requests. Three distinct \`429\` codes: \`rate_limited\` (an abuse throttle — too many requests too fast; carries an \`X-RateLimit-Scope: abuse\` header and is NOT counted against your monthly quota), \`guest_limit_reached\` (the same per-address throttle, answered to a guest, a request with no shopper credential, whose per-address hourly budget at this store is lower than a signed-in shopper's) and \`quota_exceeded\` (your plan's monthly request allowance is reached).
+                \`guest_limit_reached\` carries \`details\`: \`scope\` is \`guest\`, \`bucket\` is \`browse\`, \`limit\` is the guest budget, \`window_seconds\` is \`3600\`, \`remaining\` is \`0\`, \`reset\` and \`retry_after\` say when the hour ends, \`signed_in_limit\` is the signed-in shopper's budget and \`sign_in_raises_limit\` is \`true\`. A storefront shows its sign-in prompt for this code. A signed-in shopper, and a guest whose budget is not lower than the signed-in one, get \`rate_limited\`.
+                On a throttle refusal (\`rate_limited\`, \`guest_limit_reached\`) \`X-RateLimit-Limit\`, \`X-RateLimit-Remaining\` and \`X-RateLimit-Reset\` describe the window that refused the request (the hour, the day or the per-address hour) and \`Retry-After\` is the time until it ends. On \`quota_exceeded\` they describe the monthly allowance.`,
+            },
+        });
+    }
+    /**
+     * Get one invoice
+     * Returns one of the buyer's invoices from a supplier on this marketplace.
+     * @returns any The invoice
+     * @throws ApiError
+     */
+    public getMarketplaceB2BInvoice({
+        id,
+        xAuthToken,
+        xExternalAuth,
+    }: {
+        id: string,
+        /**
+         * The buyer's marketplace shopper session. Send exactly one of `x-auth-token` or `x-external-auth`; a request with both
+         * is refused (`400`) and one with neither is `401`.
+         *
+         */
+        xAuthToken?: string,
+        /**
+         * For a marketplace that signs in its shoppers itself: an assertion signed with the marketplace's signing secret,
+         * `<base64url claim>.<base64url HMAC-SHA256 of the claim>`, the claim being `{ external_id, iat, exp, email?, email_verified? }`
+         * with a lifetime of at most 300 seconds. A business applying this way must carry `email`; `email_verified: true` states
+         * that the marketplace has verified it, which a supplier needs before an existing customer record of that address is
+         * linked to the business. Send exactly one of `x-auth-token` or `x-external-auth`.
+         *
+         */
+        xExternalAuth?: string,
+    }): CancelablePromise<{
+        data?: MarketplaceB2bInvoice;
+    }> {
+        return this.httpRequest.request({
+            method: 'GET',
+            url: '/v1/marketplace/b2b/invoices/{id}',
+            path: {
+                'id': id,
+            },
+            headers: {
+                'x-auth-token': xAuthToken,
+                'x-external-auth': xExternalAuth,
+            },
+            errors: {
+                400: `The request is malformed (\`invalid_request\`), or the key's marketplace sells retail (\`wrong_commerce_model\`).
+                `,
+                401: `A missing or invalid API key, or a missing, expired or wrongly signed shopper credential.`,
+                403: `A write made with a publishable key, a store key or a connected app's key (\`forbidden\`, \`insufficient_scope\`), or a
+                business that has not applied or is not approved (\`buyer_not_approved\`).
+                `,
+                404: `The marketplace is not open, or the record is not the buyer's on this marketplace.`,
+                429: `Too many requests. Three distinct \`429\` codes: \`rate_limited\` (an abuse throttle — too many requests too fast; carries an \`X-RateLimit-Scope: abuse\` header and is NOT counted against your monthly quota), \`guest_limit_reached\` (the same per-address throttle, answered to a guest, a request with no shopper credential, whose per-address hourly budget at this store is lower than a signed-in shopper's) and \`quota_exceeded\` (your plan's monthly request allowance is reached).
+                \`guest_limit_reached\` carries \`details\`: \`scope\` is \`guest\`, \`bucket\` is \`browse\`, \`limit\` is the guest budget, \`window_seconds\` is \`3600\`, \`remaining\` is \`0\`, \`reset\` and \`retry_after\` say when the hour ends, \`signed_in_limit\` is the signed-in shopper's budget and \`sign_in_raises_limit\` is \`true\`. A storefront shows its sign-in prompt for this code. A signed-in shopper, and a guest whose budget is not lower than the signed-in one, get \`rate_limited\`.
+                On a throttle refusal (\`rate_limited\`, \`guest_limit_reached\`) \`X-RateLimit-Limit\`, \`X-RateLimit-Remaining\` and \`X-RateLimit-Reset\` describe the window that refused the request (the hour, the day or the per-address hour) and \`Retry-After\` is the time until it ends. On \`quota_exceeded\` they describe the monthly allowance.`,
             },
         });
     }
