@@ -887,6 +887,86 @@ export class MarketplaceService {
         });
     }
     /**
+     * List what the marketplace's suppliers sell
+     * Lists the products the wholesale marketplace's suppliers offer on it, with each product's variants and supplier,
+     * sorted by name. A product appears when its supplier sells on this marketplace, the product and at least one of its
+     * variants are active, the supplier offers it on the marketplace, and the marketplace's catalogue rules take it.
+     * No price is returned: a price depends on the business buying, so read it with getMarketplaceB2BPrices
+     * (`prices_visible_to_guests` says whether a shopper who is not signed in as an approved business can see prices).
+     * Accepts a publishable key and needs no shopper.
+     *
+     * @returns any The products, a page at a time
+     * @throws ApiError
+     */
+    public listMarketplaceB2BCatalog({
+        q,
+        categoryId,
+        storeId,
+        limit = 24,
+        offset,
+    }: {
+        /**
+         * Matches product names and brands.
+         */
+        q?: string,
+        categoryId?: string,
+        /**
+         * One supplier's products only.
+         */
+        storeId?: string,
+        limit?: number,
+        offset?: number,
+    }): CancelablePromise<{
+        data?: {
+            products: Array<{
+                id?: string;
+                name?: string;
+                description?: string | null;
+                image?: string | null;
+                brand?: string | null;
+                category?: string | null;
+                subcategory?: string | null;
+                store_id?: string;
+                store_name?: string;
+                variants?: Array<{
+                    id?: string;
+                    sku?: string | null;
+                    name?: string | null;
+                    attributes?: any | null;
+                    image?: string | null;
+                }>;
+            }>;
+            total: number;
+            limit: number;
+            offset: number;
+            prices_visible_to_guests: boolean;
+        };
+    }> {
+        return this.httpRequest.request({
+            method: 'GET',
+            url: '/v1/marketplace/b2b/catalog',
+            query: {
+                'q': q,
+                'category_id': categoryId,
+                'store_id': storeId,
+                'limit': limit,
+                'offset': offset,
+            },
+            errors: {
+                400: `The request is malformed (\`invalid_request\`), or the key's marketplace sells retail (\`wrong_commerce_model\`).
+                `,
+                401: `A missing or invalid API key, or a missing, expired or wrongly signed shopper credential.`,
+                403: `A write made with a publishable key, a store key or a connected app's key (\`forbidden\`, \`insufficient_scope\`), or a
+                business that has not applied or is not approved (\`buyer_not_approved\`).
+                `,
+                404: `The marketplace is not open, or the record is not the buyer's on this marketplace.`,
+                429: `Too many requests. Three distinct \`429\` codes: \`rate_limited\` (an abuse throttle — too many requests too fast; carries an \`X-RateLimit-Scope: abuse\` header and is NOT counted against your monthly quota), \`guest_limit_reached\` (the same per-address throttle, answered to a guest, a request with no shopper credential, whose per-address hourly budget at this store is lower than a signed-in shopper's) and \`quota_exceeded\` (your plan's monthly request allowance is reached).
+                \`guest_limit_reached\` carries \`details\`: \`scope\` is \`guest\`, \`bucket\` is \`browse\`, \`limit\` is the guest budget, \`window_seconds\` is \`3600\`, \`remaining\` is \`0\`, \`reset\` and \`retry_after\` say when the hour ends, \`signed_in_limit\` is the signed-in shopper's budget and \`sign_in_raises_limit\` is \`true\`. A storefront shows its sign-in prompt for this code. A signed-in shopper, and a guest whose budget is not lower than the signed-in one, get \`rate_limited\`.
+                On a throttle refusal (\`rate_limited\`, \`guest_limit_reached\`) \`X-RateLimit-Limit\`, \`X-RateLimit-Remaining\` and \`X-RateLimit-Reset\` describe the window that refused the request (the hour, the day or the per-address hour) and \`Retry-After\` is the time until it ends. On \`quota_exceeded\` they describe the monthly allowance.`,
+            },
+        });
+    }
+    /**
      * Price a wholesale basket
      * Returns, per line, the price the buyer would pay each supplier and whether the line can be ordered as it stands.
      * An approved buyer gets the price its own terms with the supplier give it (its assigned price list, then its tier,
