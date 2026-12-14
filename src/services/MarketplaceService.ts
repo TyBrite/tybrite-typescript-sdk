@@ -1541,6 +1541,100 @@ export class MarketplaceService {
         });
     }
     /**
+     * Pay an invoice through the marketplace
+     * Opens a payment of an invoice the marketplace collects (`paid_through_marketplace: true`) on the marketplace's own
+     * payment account, for the whole balance or, with `amount`, part of it (major units). The response carries the
+     * payment's `client_secret` for the payment form; the invoice records the payment only after the processor confirms
+     * it, and the marketplace's commission and the supplier's share are settled then. A suspended business may still pay
+     * what it owes. Requires an Idempotency-Key: the same key answers with the same payment. Refused when the invoice is
+     * paid to its supplier directly (`409 collected_by_supplier`), already paid or voided (`409 invoice_not_payable`), when
+     * the amount is above the balance or below 0.01 (`400 invalid_amount`), or when the marketplace has not finished
+     * connecting its payment account (`409 provider_not_live`).
+     *
+     * @returns any The payment is open; confirm it with the client secret
+     * @throws ApiError
+     */
+    public payMarketplaceB2BInvoice({
+        id,
+        idempotencyKey,
+        xAuthToken,
+        xExternalAuth,
+        requestBody,
+    }: {
+        id: string,
+        /**
+         * Up to 200 characters. The same key and request answer with the first answer; the same key with another request is refused.
+         */
+        idempotencyKey: string,
+        /**
+         * The buyer's marketplace shopper session. Send exactly one of `x-auth-token` or `x-external-auth`; a request with both
+         * is refused (`400`) and one with neither is `401`.
+         *
+         */
+        xAuthToken?: string,
+        /**
+         * For a marketplace that signs in its shoppers itself: an assertion signed with the marketplace's signing secret,
+         * `<base64url claim>.<base64url HMAC-SHA256 of the claim>`, the claim being `{ external_id, iat, exp, email?, email_verified? }`
+         * with a lifetime of at most 300 seconds. A business applying this way must carry `email`; `email_verified: true` states
+         * that the marketplace has verified it, which a supplier needs before an existing customer record of that address is
+         * linked to the business. Send exactly one of `x-auth-token` or `x-external-auth`.
+         *
+         */
+        xExternalAuth?: string,
+        requestBody?: {
+            /**
+             * The amount to pay now, in major units. Omit it to pay the whole balance.
+             */
+            amount?: number;
+        },
+    }): CancelablePromise<{
+        data?: {
+            payment_session_id: string;
+            invoice_id: string;
+            /**
+             * The amount of this payment, in major units
+             */
+            amount: number;
+            currency: string;
+            expires_at: string;
+            payment_intent_id: string;
+            client_secret: string | null;
+        };
+    }> {
+        return this.httpRequest.request({
+            method: 'POST',
+            url: '/v1/marketplace/b2b/invoices/{id}/pay',
+            path: {
+                'id': id,
+            },
+            headers: {
+                'Idempotency-Key': idempotencyKey,
+                'x-auth-token': xAuthToken,
+                'x-external-auth': xExternalAuth,
+            },
+            body: requestBody,
+            mediaType: 'application/json',
+            errors: {
+                400: `The request is malformed (\`invalid_request\`), or the key's marketplace sells retail (\`wrong_commerce_model\`).
+                `,
+                401: `A missing or invalid API key, or a missing, expired or wrongly signed shopper credential.`,
+                403: `A write made with a publishable key, a store key or a connected app's key (\`forbidden\`, \`insufficient_scope\`), or a
+                business that has not applied or is not approved (\`buyer_not_approved\`).
+                `,
+                404: `The marketplace is not open, or the record is not the buyer's on this marketplace.`,
+                409: `The request cannot go through as it stands: \`checkout_blocked\` or \`rfq_blocked\` (with \`error.details.suppliers\`,
+                one entry per supplier: \`store_id\`, \`store_name\`, \`code\`, \`message\`), \`idempotency_conflict\`, \`provider_not_live\`,
+                or a quote that cannot be accepted or declined (\`quote_expired\`, \`currency_mismatch\`, \`below_min_order_value\`,
+                \`quote_not_acceptable\`, \`quote_not_open\`, \`supplier_not_in_marketplace\`).
+                `,
+                429: `Too many requests. Three distinct \`429\` codes: \`rate_limited\` (an abuse throttle — too many requests too fast; carries an \`X-RateLimit-Scope: abuse\` header and is NOT counted against your monthly quota), \`guest_limit_reached\` (the same per-address throttle, answered to a guest, a request with no shopper credential, whose per-address hourly budget at this store is lower than a signed-in shopper's) and \`quota_exceeded\` (your plan's monthly request allowance is reached).
+                \`guest_limit_reached\` carries \`details\`: \`scope\` is \`guest\`, \`bucket\` is \`browse\`, \`limit\` is the guest budget, \`window_seconds\` is \`3600\`, \`remaining\` is \`0\`, \`reset\` and \`retry_after\` say when the hour ends, \`signed_in_limit\` is the signed-in shopper's budget and \`sign_in_raises_limit\` is \`true\`. A storefront shows its sign-in prompt for this code. A signed-in shopper, and a guest whose budget is not lower than the signed-in one, get \`rate_limited\`.
+                On a throttle refusal (\`rate_limited\`, \`guest_limit_reached\`) \`X-RateLimit-Limit\`, \`X-RateLimit-Remaining\` and \`X-RateLimit-Reset\` describe the window that refused the request (the hour, the day or the per-address hour) and \`Retry-After\` is the time until it ends. On \`quota_exceeded\` they describe the monthly allowance.`,
+                502: `The payment provider did not answer; retry with the same Idempotency-Key`,
+            },
+        });
+    }
+    /**
      * Get sponsored products for a search, category or product page
      * Runs one auction over the marketplace's always-on Sponsored Products campaigns and returns the
      * winning products in rank order. Rank combines the seller's bid, how relevant the product is to
