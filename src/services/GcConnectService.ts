@@ -31,6 +31,7 @@ export class GcConnectService {
         state,
         environment = 'sandbox',
         storeHint,
+        accountRef,
         offerLimit,
     }: {
         /**
@@ -98,6 +99,15 @@ export class GcConnectService {
          */
         storeHint?: string,
         /**
+         * A string your application assigns to the connecting user or workspace (1 to 128 characters from
+         * `A-Z a-z 0-9 . _ : -`; anything else returns `400 invalid_request`). A reconnect replaces only the
+         * earlier connection that carries the same `account_ref`; a request without one replaces only earlier
+         * connections that also carried none. The replaced key pair stays valid for 24 hours and a
+         * `connection.superseded` event names its successor.
+         *
+         */
+        accountRef?: string,
+        /**
          * Pass `1` to have the consent screen offer the merchant an optional step that limits the storefront to
          * products they choose. The step is offered only for a store connection that includes `products:read`.
          * When the merchant takes it, the token response carries `limited_pk`, a publishable key that reads and
@@ -116,6 +126,7 @@ export class GcConnectService {
                 'state': state,
                 'environment': environment,
                 'store_hint': storeHint,
+                'account_ref': accountRef,
                 'offer_limit': offerLimit,
             },
             errors: {
@@ -181,6 +192,12 @@ export class GcConnectService {
              * Environment for the provisioned key pair. Required with store scopes.
              */
             environment?: 'sandbox' | 'production';
+            /**
+             * The `account_ref` from the original GET request. A reconnect replaces only the earlier
+             * connection with the same value; the replaced key pair stays valid for 24 hours.
+             *
+             */
+            account_ref?: string;
             /**
              * UUID of the store the merchant is authorizing access to. Required with store scopes. When the
              * request includes the sign-in scopes or `team:read`, the signed-in user must own the store;

@@ -26,6 +26,10 @@ export type ConnectAuthorizeResponse = {
         state: string;
         environment: ConnectAuthorizeResponse.environment;
         /**
+         * The `account_ref` from the request, or `null` when none was sent.
+         */
+        account_ref?: string | null;
+        /**
          * True when the application registered a webhook URL, so connecting also creates a webhook
          * subscription for the store (the consent screen can disclose the resulting event feed).
          *

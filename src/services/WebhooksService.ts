@@ -86,6 +86,12 @@ export class WebhooksService {
              * applications connected through Login with GC, and carries `pair_id` so you revoke
              * the affected connection rather than every one you hold for the store.
              *
+             * `connection.superseded` — the merchant reconnected from the same application
+             * account (the same `account_ref`), so the earlier key pair stays valid for a
+             * 24-hour grace period. The payload object carries `pair_id`, `superseded_by_pair_id`,
+             * `expires_at`, `account_ref` and `client_id`; switch to the credentials of
+             * `superseded_by_pair_id` before `expires_at`.
+             *
              * **Store access:** `store.access_suspended` (the store's API access was paused: the
              * store was deactivated, suspended by an operator, or its subscription lapsed past
              * the grace period) and `store.access_restored` (access is back). Requests made with
@@ -275,7 +281,10 @@ export class WebhooksService {
              * `b2b.po.issued`, `b2b.po.confirmed`, `b2b.po.fulfilled`,
              * `b2b.invoice.issued`, `b2b.invoice.partially_paid` (a payment arrived and a
              * balance remains — fires for each such payment), `b2b.invoice.paid`,
-             * `b2b.invoice.overdue`
+             * `b2b.invoice.overdue`. On a wholesale marketplace each of these also names the
+             * marketplace: a purchase order's `marketplace_order_group_id` (the buyer's order
+             * across suppliers), a request for quote's `marketplace_rfq_group_id`, and
+             * `paid_through_marketplace: true` on an invoice the marketplace collects
              *
              * **Wholesale credit and approvals:** `b2b.credit.threshold_reached` and
              * `b2b.credit.exhausted` fire when a buyer crosses a share of their credit limit,
@@ -506,7 +515,7 @@ export class WebhooksService {
             /**
              * The event type to simulate.
              */
-            event_type?: 'order.created' | 'order.paid' | 'order.fulfilled' | 'order.shipped' | 'order.cancelled' | 'payment.succeeded' | 'payment.failed' | 'customer.created' | 'newsletter.subscribed' | 'lead_form.submitted' | 'product.created' | 'product.stock_low' | 'cart.abandoned' | 'checkout.abandoned' | 'wishlist.added' | 'gift_card.issued' | 'promotion.applied' | 'b2b.po.confirmed' | 'b2b.invoice.issued' | 'b2b.credit.exhausted' | 'b2b.approval.approved' | 'b2b.replenishment.needed' | 'promotion.activated' | 'pricing_rule.activated' | 'collection.created' | 'post.published' | 'review.approved' | 'store.updated' | 'store.profile_updated' | 'store.policy_published' | 'store.policy_unpublished' | 'store.design_system_updated' | 'payment_provider.connected' | 'feature.status_changed' | 'product.deleted' | 'product.restored' | 'promotion.deleted' | 'sale.completed' | 'sale.refunded' | 'connection.revoked' | 'store.access_suspended' | 'store.access_restored' | 'shopper_subscription.created' | 'shopper_subscription.renewed' | 'shopper_subscription.renewal_failed' | 'shopper_subscription.cancelled' | 'subscribe_save_offer.activated' | 'order_item.fulfilled' | 'order_item.fulfilment_failed' | 'order_item.fulfilment_voided' | 'event_ticket.checked_in' | 'code_pool.low' | 'order.disputed' | 'order.dispute_updated' | 'order.dispute_closed';
+            event_type?: 'order.created' | 'order.paid' | 'order.fulfilled' | 'order.shipped' | 'order.cancelled' | 'payment.succeeded' | 'payment.failed' | 'customer.created' | 'newsletter.subscribed' | 'lead_form.submitted' | 'product.created' | 'product.stock_low' | 'cart.abandoned' | 'checkout.abandoned' | 'wishlist.added' | 'gift_card.issued' | 'promotion.applied' | 'b2b.po.confirmed' | 'b2b.invoice.issued' | 'b2b.credit.exhausted' | 'b2b.approval.approved' | 'b2b.replenishment.needed' | 'promotion.activated' | 'pricing_rule.activated' | 'collection.created' | 'post.published' | 'review.approved' | 'store.updated' | 'store.profile_updated' | 'store.policy_published' | 'store.policy_unpublished' | 'store.design_system_updated' | 'payment_provider.connected' | 'feature.status_changed' | 'product.deleted' | 'product.restored' | 'promotion.deleted' | 'sale.completed' | 'sale.refunded' | 'connection.revoked' | 'connection.superseded' | 'store.access_suspended' | 'store.access_restored' | 'shopper_subscription.created' | 'shopper_subscription.renewed' | 'shopper_subscription.renewal_failed' | 'shopper_subscription.cancelled' | 'subscribe_save_offer.activated' | 'order_item.fulfilled' | 'order_item.fulfilment_failed' | 'order_item.fulfilment_voided' | 'event_ticket.checked_in' | 'code_pool.low' | 'order.disputed' | 'order.dispute_updated' | 'order.dispute_closed';
         },
     }): CancelablePromise<{
         success?: boolean;
