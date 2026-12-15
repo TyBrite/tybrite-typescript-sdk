@@ -41,6 +41,22 @@ export class PaymentsService {
          */
         fields?: string,
     }): CancelablePromise<{
+        /**
+         * Optional suggestions for pickup and verified local delivery orders. Omitted when tipping is unavailable. Apply the eligible line share of the discounted subtotal before gift cards and store credit. Include tax only for post_tax. Never include shipping. Empty eligibility lists include all items. Otherwise a product or category match qualifies. Always offer a zero tip.
+         */
+        tipping?: {
+            percentages?: Array<number>;
+            max_percent?: number;
+            allow_custom?: boolean;
+            basis?: 'pre_tax' | 'post_tax';
+            /**
+             * Use fixed amounts below this eligible subtotal when provided.
+             */
+            fixed_threshold?: number;
+            fixed_amounts?: Array<number>;
+            product_ids?: Array<string>;
+            category_ids?: Array<string>;
+        };
         methods?: Array<PaymentMethod>;
     }> {
         return this.httpRequest.request({
@@ -98,7 +114,7 @@ export class PaymentsService {
      * total** — a `amount` that doesn't match the order total is rejected with **`400 amount_mismatch`**.
      * The order total was itself validated against the catalog + the shopper's real promotions/gift card
      * at order creation (see the order endpoint's server-side price validation), so you cannot charge
-     * less than the order is worth. Pass the order's real `total_amount`; don't compute or alter it
+     * less than the order is worth. Pass the order's returned `grand_total` (including any tip); don't compute or alter it
      * client-side.
      *
      * An order that is already paid is refused with **`409 order_already_paid`**, and a cancelled order

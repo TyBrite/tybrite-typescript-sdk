@@ -1250,3 +1250,11 @@ await client.disputes.cancelDispute({ id: dispute.id, xAuthToken: customerToken 
 ## License
 
 MIT © Tybrite Labs
+
+## Online tips
+
+`payments.getPaymentMethods` includes `tipping` when the store accepts online tips. Pickup and
+verified local delivery checkouts can offer a zero tip, configured suggestions and, where permitted,
+a custom amount in the store currency. For a pending payable order, `orders.createOrder` accepts
+`tip_amount` separately from `total_amount`. The payment amount is the returned order's
+`grand_total`, which includes the tip after any store credit. A tip cannot be edited after creation.

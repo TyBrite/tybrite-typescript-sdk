@@ -360,9 +360,13 @@ export class OrdersService {
              */
             discount_amount?: number;
             /**
-             * Total order amount (required)
+             * Order amount excluding tips, before applying store credit.
              */
             total_amount: number;
+            /**
+             * Optional tip in major units on a pending, payable pickup or verified local delivery order. Check the tipping settings returned by the payment methods endpoint. Exclude tips from subtotal, tax, shipping, discounts and total_amount. Charge the returned grand_total. The tip cannot be changed after creation.
+             */
+            tip_amount?: number;
             /**
              * Additional order notes
              */
@@ -697,7 +701,7 @@ export class OrdersService {
              * **Allowed Fields:**
              * - `id`, `order_number`, `customer_id`, `customer_email`, `customer_phone`, `customer_name`
              * - `billing_address`, `shipping_address`
-             * - `subtotal`, `tax_amount`, `shipping_amount`, `discount_amount`, `total_amount`
+             * - `subtotal`, `tax_amount`, `shipping_amount`, `discount_amount`, `total_amount`, `tip_amount`, `grand_total`
              * - `payment_method`, `payment_status`, `order_status`, `payment_reference`
              * - `notes`, `tracking_number`, `estimated_delivery`
              * - `shipped_at`, `delivered_at`

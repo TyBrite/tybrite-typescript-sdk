@@ -33,7 +33,18 @@ export type Order = {
     tax_source?: Order.tax_source;
     shipping_amount?: number;
     discount_amount?: number;
+    /**
+     * Order amount after credit, excluding any tip.
+     */
     total_amount?: number;
+    /**
+     * Staff gratuity in major units, zero when no tip was added.
+     */
+    tip_amount?: number;
+    /**
+     * Amount to collect in major units, equal to total_amount plus tip_amount.
+     */
+    grand_total?: number;
     billing_address?: Address;
     /**
      * Where the order goes. `null` on an order with `fulfillment_method` `none`, where nothing is shipped.
