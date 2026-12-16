@@ -22,6 +22,9 @@ export class CampaignsService {
      * till, `all` for both. Pass the campaign id to the order you create and the discount is
      * applied and validated server-side.
      *
+     * **Limited publishable keys.** A key limited to part of the catalogue receives only the campaigns the
+     * merchant included for that key; with none included the list is empty.
+     *
      * @returns any The campaigns currently running.
      * @throws ApiError
      */
@@ -54,6 +57,8 @@ export class CampaignsService {
      * Get a running campaign
      * Returns one campaign, if it is running right now. A campaign that exists but is not currently
      * running returns 404, the same as one that does not exist.
+     *
+     * **Limited publishable keys.** A campaign the merchant did not include for the key answers `404`.
      *
      * @returns Campaign The campaign.
      * @throws ApiError
