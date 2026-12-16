@@ -45,15 +45,20 @@ export class RecommendationsService {
      * similar, personalized, bundle, next. Each item is stamped with its source merchant
      * (`merchant_store_id`).
      *
-     * **Limited publishable keys.** Results are restricted to products inside the key's part of the
-     * catalogue, and an anchor product outside it answers `404`. The route itself requires a secret key,
-     * which cannot be limited.
+     * **Recommendations for a limited storefront.** A server that serves a storefront running on a limited
+     * publishable key sends that publishable key in the `X-Limited-Key` header alongside its secret key.
+     * Results are then restricted to products inside that key's part of the catalogue, topped up from its
+     * other online products, and an anchor product outside it answers `404`. The header only narrows the
+     * answer: it must name an active, limited publishable key of the same store and environment as the
+     * secret key (`403` otherwise), and a publishable key without a limit answers `400`. Without the
+     * header, recommendations cover the whole store.
      *
      * @returns RecommendationResponse Success
      * @throws ApiError
      */
     public getRecommendations({
         requestBody,
+        xLimitedKey,
         xAuthToken,
         xExternalAuth,
         xIdpToken,
@@ -70,6 +75,11 @@ export class RecommendationsService {
             sessionId?: string;
             limit?: number;
         },
+        /**
+         * The publishable key of a limited storefront this call serves. Restricts the recommendations to products inside that key's part of the catalogue. Must be an active, limited publishable key of the same store and environment as the secret key; `403` otherwise, `400` when the key has no limit.
+         *
+         */
+        xLimitedKey?: string,
         /**
          * Session token of a customer signed in through Galactic Core. Used only when `type` is `personalized`, to identify the shopper the recommendations are for. Personalization is keyed to whoever this credential resolves to — a customer id in the request body is not accepted for this. An absent or invalid credential simply falls back to trending recommendations rather than returning an error.
          *
@@ -90,6 +100,7 @@ export class RecommendationsService {
             method: 'POST',
             url: '/v1/recommendations',
             headers: {
+                'X-Limited-Key': xLimitedKey,
                 'x-auth-token': xAuthToken,
                 'x-external-auth': xExternalAuth,
                 'x-idp-token': xIdpToken,
