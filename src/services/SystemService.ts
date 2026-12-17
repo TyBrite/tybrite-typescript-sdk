@@ -77,7 +77,7 @@ export class SystemService {
      * - Third-party tools discovering available features
      *
      * **Performance:**
-     * - Cached for 5 minutes (300 seconds)
+     * - Publishable key responses can be cached for up to five minutes. Secret key responses use `Cache-Control: no-store`.
      * - Parallel data fetching for all sections
      * - Optional section filtering to reduce payload size
      * - Typical response time: 50-150ms (cached: 10-20ms)
@@ -132,7 +132,7 @@ export class SystemService {
          *
          * **Default:** `true` (use cache if available)
          *
-         * **Cache Duration:** 5 minutes (300 seconds)
+         * **Cache duration:** Up to five minutes for publishable keys. Secret key requests always bypass the response cache.
          *
          * With `cache=false` the response is built from the store's current data, including the
          * `features` flags and their `feature_status`, `X-Cache` is `MISS`, and the response carries

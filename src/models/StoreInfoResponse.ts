@@ -15,6 +15,13 @@ export type StoreInfoResponse = {
          */
         store_id: string;
         /**
+         * The agency that serves this store, or null if the store has none.
+         * Returned only with the store's secret key or a connected app with store read access.
+         * Publishable keys and marketplace lookups omit this field.
+         *
+         */
+        agency_id?: string | null;
+        /**
          * Store display name
          */
         name: string;
