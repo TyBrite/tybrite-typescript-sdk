@@ -8,7 +8,7 @@
 export type MerchantBreakdownItem = {
     merchant_store_id?: string;
     /**
-     * Total of this merchant's items before any discount is applied.
+     * Total of this merchant's items before any discount, at the prices the shopper pays (including any `marketplace_uplift`).
      */
     gross_amount?: number;
     /**
@@ -16,7 +16,7 @@ export type MerchantBreakdownItem = {
      */
     discount_amount?: number;
     /**
-     * Total of this merchant's items after their own discount — the base commission is charged on.
+     * Total of this merchant's items after their own discount, at the prices the shopper pays. Commission is charged on this amount less `marketplace_uplift`.
      */
     merchant_gross?: number;
     /**
@@ -52,9 +52,21 @@ export type MerchantBreakdownItem = {
      */
     commission_amount?: number;
     /**
-     * Amount this merchant receives: `merchant_gross` plus `shipping_amount`, less `commission_amount`. Secret operator key only.
+     * Amount this merchant receives: `merchant_gross` less `marketplace_uplift`, plus `shipping_amount`, less `commission_amount`, plus any tax the merchant collects on top of its prices. Secret operator key only.
      */
     net_amount?: number;
+    /**
+     * The marketplace's own markup inside this merchant's item prices, set by the marketplace's pricing rules. The marketplace keeps it; it is not part of what the merchant receives and is never shown to the shopper as a separate charge. Zero when no pricing rule applies. Secret operator key only.
+     */
+    marketplace_uplift?: number;
+    /**
+     * Tax on this merchant's items and delivery. Zero when no tax applies.
+     */
+    tax_amount?: number;
+    /**
+     * True when `tax_amount` is already part of the prices (it is not added to the total); false when it is added on top.
+     */
+    tax_included?: boolean;
     /**
      * Identifier of the commission rule applied to this merchant, or null if none matched. Secret operator key only.
      */
@@ -68,11 +80,11 @@ export type MerchantBreakdownItem = {
      */
     currency_rate?: number;
     /**
-     * `gross_amount` in the seller's currency.
+     * This merchant's items before any discount at its own prices (without `marketplace_uplift`), in the seller's currency.
      */
     gross_seller_amount?: number;
     /**
-     * `merchant_gross` in the seller's currency.
+     * This merchant's items after its own discount at its own prices (without `marketplace_uplift`), in the seller's currency.
      */
     merchant_gross_seller?: number;
     /**
