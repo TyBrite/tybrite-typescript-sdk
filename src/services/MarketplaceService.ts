@@ -40,6 +40,24 @@ export class MarketplaceService {
      * amounts. Once payment succeeds, the order finalizes automatically — no further
      * call is required.
      *
+     * **Who sells to the shopper.** The marketplace decides whether it sells to shoppers or each
+     * merchant does, and `seller_of_record` reports which. Either way the shopper makes one payment
+     * to the marketplace for the whole basket, so the card statement shows the marketplace, and the
+     * marketplace pays each merchant after fulfilment. When each merchant sells, the order and
+     * receipt read "Sold by" that merchant, and refunds and tax follow the marketplace's settings.
+     * Item prices are the same in both cases.
+     *
+     * **Tax.** The marketplace also decides who charges tax, and `tax_collector` reports which.
+     * When the marketplace collects it, every merchant's items and delivery are taxed through the
+     * marketplace's automatic tax calculation for the shopper's address when it has one, otherwise at
+     * the marketplace's own flat rate. When each merchant collects it, each merchant's part is taxed at that
+     * merchant's own store tax settings and each merchant's order carries its own tax. Tax added on
+     * top of prices is in `tax_total` and in `total_amount`; tax already included in prices is not
+     * added again. The same tax is shown before payment on `POST /v1/cart/checkout/quote`, per
+     * merchant in `sellers[].tax`. Tax that cannot be worked out at that moment never refuses the
+     * sale: the marketplace's flat rate applies when it collects, and a merchant's part is charged
+     * no tax when that merchant collects.
+     *
      * **Which key sees what.** A publishable operator key (a storefront's browser) and a secret
      * operator key (the operator's server) can both check out. The operator's terms in
      * `merchant_breakdown` (`commission_amount`, `net_amount`, `commission_rule_id`,

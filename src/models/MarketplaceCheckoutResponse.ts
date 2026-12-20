@@ -27,16 +27,28 @@ export type MarketplaceCheckoutResponse = {
      * Secret used by the storefront payment form to complete the charge.
      */
     client_secret?: string;
+    /**
+     * Who the shopper buys from. `operator`: the marketplace. `seller`: each merchant, shown as "Sold by" on the order and receipt, with refunds and tax following the marketplace's settings. The shopper makes one payment to the marketplace either way, so the card statement shows the marketplace, and the marketplace pays each merchant after fulfilment. Item prices are the same in both modes.
+     */
+    seller_of_record?: MarketplaceCheckoutResponse.seller_of_record;
     currency?: string;
     subtotal?: number;
     /**
-     * The amount charged — the basket after every discount, plus shipping, less `wallet_applied`.
+     * The amount charged — the basket after every discount, plus shipping, plus `tax_total`, less `wallet_applied`.
      */
     total_amount?: number;
     /**
      * Shipping across every merchant, included in `total_amount`.
      */
     shipping_total?: number;
+    /**
+     * Tax added on top of prices across every merchant, included in `total_amount`.
+     */
+    tax_total?: number;
+    /**
+     * Who charges the tax. `operator`: the marketplace, through its automatic tax calculation for the shopper's address when it has one, otherwise at its own flat rate. `seller`: each merchant, at its own store tax settings; each merchant's order then carries its own tax. Tax is worked out on the price the shopper pays for each item.
+     */
+    tax_collector?: MarketplaceCheckoutResponse.tax_collector;
     /**
      * One shipping line per merchant.
      */
@@ -76,4 +88,20 @@ export type MarketplaceCheckoutResponse = {
      */
     merchant_breakdown?: Array<MerchantBreakdownItem>;
 };
+export namespace MarketplaceCheckoutResponse {
+    /**
+     * Who the shopper buys from. `operator`: the marketplace. `seller`: each merchant, shown as "Sold by" on the order and receipt, with refunds and tax following the marketplace's settings. The shopper makes one payment to the marketplace either way, so the card statement shows the marketplace, and the marketplace pays each merchant after fulfilment. Item prices are the same in both modes.
+     */
+    export enum seller_of_record {
+        OPERATOR = 'operator',
+        SELLER = 'seller',
+    }
+    /**
+     * Who charges the tax. `operator`: the marketplace, through its automatic tax calculation for the shopper's address when it has one, otherwise at its own flat rate. `seller`: each merchant, at its own store tax settings; each merchant's order then carries its own tax. Tax is worked out on the price the shopper pays for each item.
+     */
+    export enum tax_collector {
+        OPERATOR = 'operator',
+        SELLER = 'seller',
+    }
+}
 
