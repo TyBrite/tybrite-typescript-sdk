@@ -50,6 +50,14 @@ export type ProductVariant = {
      */
     is_default?: boolean;
     /**
+     * The fewest units of this variant one order may hold; null means no minimum. It is the variant's own limit, or the product's when the variant sets none. A cart or order below it is refused with `400 quantity_below_minimum`.
+     */
+    min_per_order?: number | null;
+    /**
+     * The most units of this variant one order may hold; null means no maximum. It is the variant's own limit, or the product's when the variant sets none. A cart or order above it is refused with `400 quantity_above_maximum`.
+     */
+    max_per_order?: number | null;
+    /**
      * How this variant is delivered. A variant can differ from its product, for example an event ticket sold beside a shipped souvenir.
      */
     fulfilment_kind?: ProductVariant.fulfilment_kind;

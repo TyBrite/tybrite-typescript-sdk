@@ -202,6 +202,21 @@ export class WebhooksService {
              * codes, files and ticket tokens are never included. These events fire for production
              * orders only.
              *
+             * **Bookings:** `booking.created` (a booked time for a service first exists: a request
+             * waiting for the store's approval, a booking the store made, or a held time confirmed by
+             * its order's payment; a held time is not announced on its own), `booking.updated` (any
+             * other change of status: a request approved, declined or lapsed, a check-in, a no-show;
+             * or a move to a new start time or provider, which carries `changed_fields` and the old
+             * values in `previous_attributes`), `booking.cancelled` (carries `reason`,
+             * `within_free_window`, `fee_amount`, `refund_amount` and `fee_outstanding`) and
+             * `booking.completed`. The payload object carries `id`, `status`, `product_id`,
+             * `variant_id`, `resource_id`, `location_id`, `customer_id`, `customer_name`,
+             * `customer_email`, `starts_at`, `ends_at`, `seats`, `source`, `currency`, `price`,
+             * `deposit_amount`, `amount_paid`, `order_id`, `order_item_id`, `sale_id`,
+             * `reschedule_count`, `confirmed_at`, `checked_in_at`, `completed_at`, `closed_at` and
+             * `created_at`. Amounts are in major units (60.00). A booking made with a test key
+             * fires in the sandbox environment.
+             *
              * **Content & collections:** `collection.created`, `collection.updated`
              * (a product collection was added, its homepage placement / banner changed, **or
              * its membership changed** — products added, removed, or re-ordered). A membership
@@ -515,7 +530,7 @@ export class WebhooksService {
             /**
              * The event type to simulate.
              */
-            event_type?: 'order.created' | 'order.paid' | 'order.fulfilled' | 'order.shipped' | 'order.cancelled' | 'payment.succeeded' | 'payment.failed' | 'customer.created' | 'newsletter.subscribed' | 'lead_form.submitted' | 'product.created' | 'product.stock_low' | 'cart.abandoned' | 'checkout.abandoned' | 'wishlist.added' | 'gift_card.issued' | 'promotion.applied' | 'b2b.po.confirmed' | 'b2b.invoice.issued' | 'b2b.credit.exhausted' | 'b2b.approval.approved' | 'b2b.replenishment.needed' | 'promotion.activated' | 'pricing_rule.activated' | 'collection.created' | 'post.published' | 'review.approved' | 'store.updated' | 'store.profile_updated' | 'store.policy_published' | 'store.policy_unpublished' | 'store.design_system_updated' | 'payment_provider.connected' | 'feature.status_changed' | 'product.deleted' | 'product.restored' | 'promotion.deleted' | 'sale.completed' | 'sale.refunded' | 'connection.revoked' | 'connection.superseded' | 'store.access_suspended' | 'store.access_restored' | 'shopper_subscription.created' | 'shopper_subscription.renewed' | 'shopper_subscription.renewal_failed' | 'shopper_subscription.cancelled' | 'subscribe_save_offer.activated' | 'order_item.fulfilled' | 'order_item.fulfilment_failed' | 'order_item.fulfilment_voided' | 'event_ticket.checked_in' | 'code_pool.low' | 'order.disputed' | 'order.dispute_updated' | 'order.dispute_closed';
+            event_type?: 'order.created' | 'order.paid' | 'order.fulfilled' | 'order.shipped' | 'order.cancelled' | 'payment.succeeded' | 'payment.failed' | 'customer.created' | 'newsletter.subscribed' | 'lead_form.submitted' | 'product.created' | 'product.stock_low' | 'cart.abandoned' | 'checkout.abandoned' | 'wishlist.added' | 'gift_card.issued' | 'promotion.applied' | 'b2b.po.confirmed' | 'b2b.invoice.issued' | 'b2b.credit.exhausted' | 'b2b.approval.approved' | 'b2b.replenishment.needed' | 'promotion.activated' | 'pricing_rule.activated' | 'collection.created' | 'post.published' | 'review.approved' | 'store.updated' | 'store.profile_updated' | 'store.policy_published' | 'store.policy_unpublished' | 'store.design_system_updated' | 'payment_provider.connected' | 'feature.status_changed' | 'product.deleted' | 'product.restored' | 'promotion.deleted' | 'sale.completed' | 'sale.refunded' | 'connection.revoked' | 'connection.superseded' | 'store.access_suspended' | 'store.access_restored' | 'shopper_subscription.created' | 'shopper_subscription.renewed' | 'shopper_subscription.renewal_failed' | 'shopper_subscription.cancelled' | 'subscribe_save_offer.activated' | 'order_item.fulfilled' | 'order_item.fulfilment_failed' | 'order_item.fulfilment_voided' | 'event_ticket.checked_in' | 'code_pool.low' | 'order.disputed' | 'order.dispute_updated' | 'order.dispute_closed' | 'booking.created' | 'booking.updated' | 'booking.cancelled' | 'booking.completed';
         },
     }): CancelablePromise<{
         success?: boolean;
@@ -641,46 +656,44 @@ export class WebhooksService {
     }
     /**
      * Retry a webhook event
-     * Manually re-delivers the event to all enabled endpoints of the same
-     * environment that are subscribed to its event type. Each re-delivery is
-     * recorded as a new attempt in the delivery log. An event from the other
-     * environment than the calling key returns `404`.
+     * Queues a re-delivery of the event to every enabled endpoint of the same environment that is
+     * subscribed to its event type, and answers `202` at once; the deliveries are sent in the
+     * background and do not hold the request. Each re-delivery is recorded as a new attempt in the
+     * delivery log, where its outcome appears (`GET /v1/webhook_events/{id}`). An endpoint whose
+     * delivery is already due is not queued a second time, so sending the request again is safe.
+     * An event from the other environment than the calling key returns `404`.
      *
-     * @returns any Retry initiated
+     * @returns any Retry accepted; the deliveries are queued.
      * @throws ApiError
      */
     public retryWebhookEvent({
         id,
-        offset,
     }: {
         /**
          * Event ID
          */
         id: string,
-        /**
-         * Position of the first subscribed endpoint to retry. A retry reaches a bounded number of endpoints per call; send the response's next_offset to continue.
-         */
-        offset?: number,
     }): CancelablePromise<{
-        event_id?: string;
+        event_id: string;
+        status: 'accepted';
         /**
-         * Number of endpoints retried
+         * Number of endpoints queued.
          */
-        retried?: number;
-        results?: Array<{
-            endpoint_id?: string;
-            success?: boolean;
-            status_code?: number | null;
-        }>;
+        queued?: number;
+        /**
+         * Number of enabled endpoints subscribed to the event type.
+         */
+        total_endpoints?: number;
+        /**
+         * Always `null`; a single request queues every subscribed endpoint.
+         */
+        next_offset?: number | null;
     }> {
         return this.httpRequest.request({
             method: 'POST',
             url: '/v1/webhook_events/{id}/retry',
             path: {
                 'id': id,
-            },
-            query: {
-                'offset': offset,
             },
             errors: {
                 400: `Invalid request - malformed data or missing required fields`,

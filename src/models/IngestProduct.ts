@@ -88,6 +88,54 @@ export type IngestProduct = {
      * The delivery settings of the product's type, as an object (in CSV or XML, a JSON string of one): a download's files (`asset_ids`, `download_limit`, `link_ttl_minutes`, `access_days`), a code's pool (`pool_id`, `codes_per_unit`), an event ticket's rules (`admits_per_unit`, `valid_from`, `valid_until`, `sale_starts_at`, `sale_ends_at`, `max_per_order`, `capacity_group_id`, `check_in`, `entry_label`) or a service's `confirmation_note`. A setting that does not apply to the type rejects the row. A download without a file, or a code without a pool, is saved but not offered for sale until its settings are complete; the row is listed in `warnings`.
      */
     fulfilment_config?: Record<string, any>;
+    /**
+     * Whether this variant is sold online. Optional: a new variant is sold online and an existing variant keeps its current setting when the field is omitted.
+     */
+    variant_sell_online?: boolean;
+    /**
+     * Whether this variant is sold in store (at the point of sale). Optional: a new variant is sold in store and an existing variant keeps its current setting when the field is omitted.
+     */
+    variant_sell_in_store?: boolean;
+    /**
+     * Fewest units of this variant a customer can buy in one order. Optional; must not exceed `max_per_order`. A row with an invalid limit is rejected.
+     */
+    min_per_order?: number;
+    /**
+     * Most units of this variant a customer can buy in one order. Optional; must be at least `min_per_order`. A row with an invalid limit is rejected.
+     */
+    max_per_order?: number;
+    /**
+     * Name of the variant's first option, for example `Size`. The option columns follow the Shopify CSV shape
+     * (`option1_name`, `option1_value` to `option3_name`, `option3_value`) and are stored as the variant's named options.
+     * A value with no name takes the name stated by the first row of its `product_group`; a value that still has no name
+     * rejects the row.
+     *
+     */
+    option1_name?: string;
+    /**
+     * Value of the variant's first option, for example `M`. When `variant_name` is omitted the variant is labelled from its option values, such as `M / Red`.
+     */
+    option1_value?: string;
+    /**
+     * Name of the variant's second option.
+     */
+    option2_name?: string;
+    /**
+     * Value of the variant's second option.
+     */
+    option2_value?: string;
+    /**
+     * Name of the variant's third option.
+     */
+    option3_name?: string;
+    /**
+     * Value of the variant's third option.
+     */
+    option3_value?: string;
+    /**
+     * Whether the product is online. Optional. For a `product_group` the product takes the value of the first row that states it; later rows of the group do not change it. Per-variant availability is set with `variant_sell_online`.
+     */
+    is_online_enabled?: boolean;
 };
 export namespace IngestProduct {
     /**

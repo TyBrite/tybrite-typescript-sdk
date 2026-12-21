@@ -3,6 +3,7 @@
 /* tslint:disable */
 /* eslint-disable */
 import type { Order } from '../models/Order';
+import type { OrderAccepted } from '../models/OrderAccepted';
 import type { OrderSummary } from '../models/OrderSummary';
 import type { CancelablePromise } from '../core/CancelablePromise';
 import type { BaseHttpRequest } from '../core/BaseHttpRequest';
@@ -143,6 +144,10 @@ export class OrdersService {
      * `max_per_order` (`400 ticket_limit_exceeded`) and a sold-out ticket type or full venue
      * (`409 insufficient_stock`). `409 not_available` marks an item that can no longer be sold by the
      * store. `items[].attendee_names` names the people on group tickets.
+     * - **Per-order limits.** A variant can carry `min_per_order` and `max_per_order`. The quantities of
+     * one variant across the order's items are summed and checked against them: above the maximum is
+     * `400 quantity_above_maximum` (`details.max_per_order`), below the minimum is
+     * `400 quantity_below_minimum` (`details.min_per_order`), each with `details.variant_id`.
      * - **Line fields.** `items[].custom_fields` answers the merchant's fields for the line. A required
      * field that is empty on an event ticket or a code is refused with `400 line_field_required`, with
      * `details.item_index` and `details.field_name`.
@@ -212,6 +217,21 @@ export class OrdersService {
      * same order, and only the first request receives `201`.
      *
      * @returns any Order created successfully
+     * @returns OrderAccepted Accepted for processing under load: the order was **not** created before the response. It is
+     * created a moment later under the `Idempotency-Key` you sent, and the response body does **not**
+     * contain the order.
+     *
+     * A deployment answers `202` only when deferred order writes are enabled for it and the store's
+     * own backlog or order rate is high; deployments that run a marketplace have them enabled by
+     * default and others opt in. Below that load, and on deployments without them enabled, order
+     * creation is synchronous and returns `201`. Deferral turns an order spike into a brief delay for
+     * the store that caused it instead of errors for everyone.
+     *
+     * **Reading the accepted order.** Send the same `POST /v1/orders` again with the same
+     * `Idempotency-Key` and the same body. It answers `200` with the order once the order exists,
+     * and `202` again while it is still waiting; wait a few seconds between attempts. `GET /v1/orders/{id}`
+     * reads the order when its id is known by other means. A client that does not handle `202` should not enable deferred order writes.
+     *
      * @throws ApiError
      */
     public createOrder({
@@ -330,6 +350,10 @@ export class OrdersService {
                  * Event tickets only. The name printed on each ticket. A `per_person` group ticket needs one name for every person admitted (`quantity` times `admits_per_unit`); a `one_code` ticket needs one holder name per unit. When omitted, the buyer's name is used. Each name is 1 to 200 characters.
                  */
                 attendee_names?: any[] | null;
+                /**
+                 * Services booked for a time only. The `id` of a time held for this buyer with `POST /v1/bookings/holds`, for this line's variant, with `seats` equal to the line's `quantity`. The hold belongs to the order's `customer_id`, or to the email the hold or the customer carries when it matches `customer_email`. The line is charged the booking's amount per place: the deposit when the service takes one, otherwise the full price (`unit_price`, when sent, must match it). The time stays held through the store's payment window and the booking is confirmed when the order is paid; a failed payment releases the time and a refunded order cancels the booking. The booking's questions are answered in `custom_fields`; a missing answer is refused with `400 line_field_required`. A service that takes requests rather than instant bookings cannot be bought at checkout (`400 booking_request_only`); an instant-booking service line without a hold is refused with `400 booking_hold_required`, a hold on a line that is not such a service with `400 booking_not_applicable`, and a hold for another variant or number of places with `400 booking_hold_mismatch`. A hold that is not this buyer's, this store's or this environment's answers `404 booking_hold_not_found`.
+                 */
+                booking_hold_id?: string | null;
             }>;
             /**
              * Payment method identifier (required): one of `card`, `stripe`, `paypal`, `paystack`, `mpesa`, `mpesa_c2b`, `cash`, `bank_transfer`, `free`, or the identifier of one of the store's own payment providers as listed by `GET /v1/payments/methods`. On a live key the order may name only a method the store has switched on (`card` and `free` aside); any other value answers 400 with the list the store accepts. A test key is not held to the store's switches. `free` is for an order whose `total_amount` is 0 and whose items are all downloads or event tickets; the order is created paid, for a signed-in shopper (see `x-auth-token`). It may be omitted on such an order. Any other zero-total order is refused.
@@ -610,7 +634,7 @@ export class OrdersService {
              */
             message: string;
         }>;
-    }> {
+    } | OrderAccepted> {
         return this.httpRequest.request({
             method: 'POST',
             url: '/v1/orders',
@@ -634,7 +658,8 @@ export class OrdersService {
                 Creating an order as already paid also checks the payment: the verified payment belongs to another order, is in another currency, or its \`payment_reference\` is already attached to another order of the store (\`payment_order_mismatch\`, \`payment_currency_mismatch\`, \`payment_reference_in_use\`). No order is created. The payment method must also be in the mode of the key's environment: a live order is never marked paid by a payment made on test credentials (\`provider_not_live\`), and a sandbox order is never checked against live credentials (\`provider_not_test_mode\`).
                 A \`subscribe_save\` order without a \`customer_id\` is refused with \`account_required\`: a subscription needs a signed-in shopper, so have the shopper sign in or create an account and send their \`customer_id\`. A free order (\`total_amount\` 0) without a signed-in shopper is refused the same way.
                 An event ticket that cannot be bought is refused with \`ticket_sale_closed\` (sales not open or closed), \`ticket_event_ended\`, or \`insufficient_stock\` (the ticket type is sold out or the venue is full); \`not_available\` marks an item the store can no longer sell. A gift card that has less available than the order needs, because another checkout is using it, is refused with \`gift_card_unavailable\`; the card is held for an order until it is paid or closed unpaid. A campaign whose budget no longer covers the order's discount, because other open orders have reserved it, is refused with \`campaign_budget_exhausted\`; re-price the cart and send the order again.
-                A store that has chosen not to take orders while it is closed refuses an order placed outside its opening hours with \`store_closed\`. For a pickup order the hours are those of the pickup location. \`details.next_open_time\` is when the store next opens (a timestamp with the store's UTC offset, looking up to 14 days ahead), or null when there is none. No order is created and nothing is held.`,
+                A store that has chosen not to take orders while it is closed refuses an order placed outside its opening hours with \`store_closed\`. For a pickup order the hours are those of the pickup location. \`details.next_open_time\` is when the store next opens (a timestamp with the store's UTC offset, looking up to 14 days ahead), or null when there is none. No order is created and nothing is held.
+                A line with a \`booking_hold_id\` is refused when the held time has expired (\`booking_hold_expired\`), is already on another order (\`booking_hold_in_use\`), can no longer be kept (\`booking_hold_unavailable\`), or the store has stopped taking bookings (\`bookings_off\`). No order is created.`,
                 422: `The store runs its own order-validation rule and that rule rejected the order (\`order_rejected\`). The \`message\` carries the reason the store gave. No order is created. This is also returned when the store requires validation but the rule could not be reached, so an order is never created unchecked.
                 Creating an order as already paid with a \`payment_reference\` also verifies the payment with the provider: a reference the provider does not report as paid is refused (\`payment_not_verified\`), and so is a verified payment that does not cover the order total (\`amount_mismatch\`).`,
                 429: `Too many requests. Three distinct \`429\` codes: \`rate_limited\` (an abuse throttle — too many requests too fast; carries an \`X-RateLimit-Scope: abuse\` header and is NOT counted against your monthly quota), \`guest_limit_reached\` (the same per-address throttle, answered to a guest, a request with no shopper credential, whose per-address hourly budget at this store is lower than a signed-in shopper's) and \`quota_exceeded\` (your plan's monthly request allowance is reached).

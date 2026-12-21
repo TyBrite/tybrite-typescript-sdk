@@ -20,12 +20,21 @@ export class SandboxService {
      * 30-day cleanup. Your **live** data and your store configuration are never touched.
      *
      * **Requires a secret test key** (`tybrite_sk_test_*`). Publishable keys and live keys are
-     * rejected. Returns `204 No Content` on success. `DELETE /v1/sandbox/data` does the same thing.
+     * rejected. The data is gone when the response arrives. Returns `204 No Content` when the reset is
+     * complete, or `202` when many products had holds on their stock and the last of those holds are still
+     * being cleared; `holds_remaining` counts them, and they clear within seconds (a hold that is not cleared
+     * expires on its own within 30 seconds). `DELETE /v1/sandbox/data` does the same thing.
      *
-     * @returns void
+     * @returns any Sandbox data wiped; the stock holds of the products in `holds_remaining` are still being cleared.
      * @throws ApiError
      */
-    public resetSandbox(): CancelablePromise<void> {
+    public resetSandbox(): CancelablePromise<{
+        status: 'accepted';
+        /**
+         * Products whose stock holds are still being cleared.
+         */
+        holds_remaining: number;
+    }> {
         return this.httpRequest.request({
             method: 'POST',
             url: '/v1/sandbox/reset',
@@ -43,12 +52,19 @@ export class SandboxService {
     /**
      * Reset your sandbox data (alias)
      * Alias of `POST /v1/sandbox/reset` — wipes all of your store's sandbox test data immediately.
-     * Requires a secret test key (`tybrite_sk_test_*`). Returns `204 No Content`.
+     * Requires a secret test key (`tybrite_sk_test_*`). Returns `204 No Content`, or `202` with
+     * `holds_remaining` as `POST /v1/sandbox/reset` does.
      *
-     * @returns void
+     * @returns any Sandbox data wiped; the stock holds of the products in `holds_remaining` are still being cleared.
      * @throws ApiError
      */
-    public deleteSandboxData(): CancelablePromise<void> {
+    public deleteSandboxData(): CancelablePromise<{
+        status: 'accepted';
+        /**
+         * Products whose stock holds are still being cleared.
+         */
+        holds_remaining: number;
+    }> {
         return this.httpRequest.request({
             method: 'DELETE',
             url: '/v1/sandbox/data',
@@ -127,14 +143,16 @@ export class SandboxService {
     }
     /**
      * Replay a sandbox webhook event
-     * Re-sends a previously-recorded **sandbox** webhook event to your matching, enabled
-     * webhook endpoints, ten per call (page through them with `offset` and `next_offset`). So you can re-test your handler without recreating the underlying order,
-     * customer, etc. A replay with no enabled or subscribed endpoint returns 400. Identify the event either by `event_id`, or by `type` to replay the most
-     * recent sandbox event of that type for your store. The original event is unchanged.
+     * Queues a re-send of a previously-recorded **sandbox** webhook event to your matching, enabled
+     * webhook endpoints and answers `202` at once; the deliveries are sent in the background. So you
+     * can re-test your handler without recreating the underlying order, customer, etc., and read each
+     * delivery's outcome in the event's delivery log (`GET /v1/webhook_events/{id}`). A replay with no
+     * enabled or subscribed endpoint returns 400. Identify the event either by `event_id`, or by `type`
+     * to replay the most recent sandbox event of that type for your store. The original event is unchanged.
      *
      * Requires a secret test key (`tybrite_sk_test_*`).
      *
-     * @returns any Replay delivered to one page of up to 10 endpoints (per-endpoint results returned). When `next_offset` is not null, send the same request with `offset` set to it to reach the next page.
+     * @returns any Replay accepted; the deliveries are queued.
      * @throws ApiError
      */
     public replaySandboxWebhook({
@@ -149,31 +167,23 @@ export class SandboxService {
              * Replay the most recent sandbox event of this type (e.g. `order.created`). Provide this or `event_id`.
              */
             type?: string;
-            /**
-             * Where to continue when an event has more than 10 subscribed endpoints; use the `next_offset` of the previous response. Defaults to 0.
-             */
-            offset?: number;
         },
     }): CancelablePromise<{
         replayed_event_id: string;
         event_id: string;
+        status: 'accepted';
         /**
-         * Number of endpoints delivered to in this page (at most 10).
+         * Number of endpoints queued.
          */
-        retried: number;
+        queued?: number;
         /**
          * Number of enabled endpoints subscribed to the event.
          */
         total_endpoints?: number;
         /**
-         * The `offset` for the next page, or null when every endpoint has been reached.
+         * Always `null`; one request queues every subscribed endpoint.
          */
         next_offset?: number | null;
-        results: Array<{
-            endpoint_id: string;
-            success: boolean;
-            status_code: number | null;
-        }>;
     }> {
         return this.httpRequest.request({
             method: 'POST',

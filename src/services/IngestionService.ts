@@ -2,6 +2,8 @@
 /* istanbul ignore file */
 /* tslint:disable */
 /* eslint-disable */
+import type { IngestAccepted } from '../models/IngestAccepted';
+import type { IngestJob } from '../models/IngestJob';
 import type { IngestProduct } from '../models/IngestProduct';
 import type { IngestResult } from '../models/IngestResult';
 import type { IngestRowError } from '../models/IngestRowError';
@@ -16,9 +18,14 @@ export class IngestionService {
      * **JSON, XML, or CSV** — declare the format with the `Content-Type` header
      * (`application/json`, `application/xml`, `text/csv`) or the `?format=` query parameter.
      *
-     * **Batch size.** A request carries at most **12 products**; a larger batch is rejected with
-     * `400` rather than applied in part. Send a large catalog as a sequence of batches, or
-     * configure a scheduled feed pull, which is built for whole-catalog sync.
+     * **Batch size.** A request of up to **12 products** is processed before the response and
+     * answers `200` with the result (or `422` when every row fails). A request of **13 to 1,000
+     * products** is accepted and answers `202` with a `job_id`: the products are processed in the
+     * background, and `GET /v1/ingest/jobs/{id}` reports progress and the result. A request above
+     * 1,000 products is rejected with `400` rather than applied in part. One product can carry at
+     * most 12 variants (rows that share a `product_group`). A dry run (`dry_run=true`) takes at most
+     * 12 products. A store can have a limited number of accepted pushes in progress at once; past
+     * it a request answers `429` with `too_many_active_jobs` and a `Retry-After` header.
      *
      * **Upsert by SKU.** A product whose `sku` already exists in your store is **updated**;
      * a new `sku` is **created**. Pass `?strategy=create_only` to skip existing SKUs instead
@@ -50,7 +57,7 @@ export class IngestionService {
      *
      * **Required headers** (same signing scheme as orders and payments):
      * - `Idempotency-Key` — a unique key per batch; retrying with the same key returns the
-     * original result instead of re-processing.
+     * original result (for an accepted batch, the same `202` and `job_id`) instead of re-processing.
      * - `X-Timestamp` — unix time in seconds, within 5 minutes of server time.
      * - `X-Signature` — base64 HMAC-SHA256 of `` `${X-Timestamp}.${raw_body}` `` signed with
      * your store's signing secret (the Integrations page, Developer section).
@@ -59,6 +66,12 @@ export class IngestionService {
      *
      * @returns IngestResult Batch processed. May be a full success or a partial success — inspect `summary`
      * and `errors`. `status` is `success` (no failures) or `partial` (some rows failed).
+     *
+     * @returns IngestAccepted The batch has more than 12 products. It is accepted and processed in the background; the
+     * response carries the `job_id` to read its outcome from `GET /v1/ingest/jobs/{id}` (`status_url`
+     * names it). Sending the same request again with the same `Idempotency-Key` returns this same
+     * response and never processes the batch twice. Rows that fail validation are reported on the
+     * job, as they are in a synchronous response.
      *
      * @throws ApiError
      */
@@ -114,7 +127,7 @@ export class IngestionService {
          * When `true`, products this batch creates are published to the storefront at once. Off by default. Existing products updated by the batch keep their current state, and a row with `is_online_enabled` false stays offline.
          */
         publish?: boolean,
-    }): CancelablePromise<IngestResult> {
+    }): CancelablePromise<IngestResult | IngestAccepted> {
         return this.httpRequest.request({
             method: 'POST',
             url: '/v1/ingest/products',
@@ -138,9 +151,66 @@ export class IngestionService {
                 403: `Insufficient permissions - operation requires secret key`,
                 409: `The \`Idempotency-Key\` was already used for a different batch (\`idempotency_key_reused\`), or the first run with this key is still being processed (\`idempotency_in_progress\`; retry with the same key).`,
                 422: `Every row failed validation; nothing was written. A retry with the same \`Idempotency-Key\` replays this 422.`,
+                429: `The ingestion rate limit was reached, or the store already has the maximum number of accepted pushes in progress (\`too_many_active_jobs\`; wait for one to finish and send the batch again).`,
+                500: `Internal server error. A 5xx response never carries \`details\`.`,
+            },
+        });
+    }
+    /**
+     * Get an accepted product push
+     * Returns the progress and result of a push that `POST /v1/ingest/products` accepted with `202`.
+     * Requires a secret key and a request signature, as the push does; the signature is computed over
+     * `` `${X-Timestamp}.` `` because a read has no body.
+     *
+     * `status` is `accepted` (queued, nothing processed yet), `running`, then the final `success` (no
+     * failures), `partial` (some rows failed, the rest applied) or `failed` (every row failed). While the job
+     * runs, `summary.rows_processed` counts the rows finished so far and the other counts cover them. `errors`
+     * lists the rejected rows (position, SKU, field, reason) up to 200; `errors_truncated` is `true` when more
+     * exist. A job is kept for 30 days after it completes.
+     *
+     * A job of another store, or one made with a test key read with a live key (or the reverse), answers `404`.
+     *
+     * @returns IngestJob The job's current state.
+     * @throws ApiError
+     */
+    public getIngestJob({
+        id,
+        xTimestamp,
+        xSignature,
+    }: {
+        /**
+         * The `job_id` of the `202` response.
+         */
+        id: string,
+        /**
+         * Unix timestamp in seconds (current time), within 5 minutes of server time.
+         */
+        xTimestamp: number,
+        /**
+         * Base64-encoded HMAC-SHA256 of `` `${X-Timestamp}.` `` (an empty body), signed with your store's signing secret.
+         */
+        xSignature: string,
+    }): CancelablePromise<IngestJob> {
+        return this.httpRequest.request({
+            method: 'GET',
+            url: '/v1/ingest/jobs/{id}',
+            path: {
+                'id': id,
+            },
+            headers: {
+                'X-Timestamp': xTimestamp,
+                'X-Signature': xSignature,
+            },
+            errors: {
+                400: `Invalid request - malformed data or missing required fields`,
+                401: `Missing/invalid secret key, or a missing/invalid request signature.`,
+                402: `The store's subscription is not active, or the store is deactivated. Every API-keyed request for that store answers \`402\` with \`subscription_expired\` until the subscription is renewed.`,
+                403: `Insufficient permissions - operation requires secret key`,
+                404: `No such job for this store and environment.`,
                 429: `Too many requests. Three distinct \`429\` codes: \`rate_limited\` (an abuse throttle — too many requests too fast; carries an \`X-RateLimit-Scope: abuse\` header and is NOT counted against your monthly quota), \`guest_limit_reached\` (the same per-address throttle, answered to a guest, a request with no shopper credential, whose per-address hourly budget at this store is lower than a signed-in shopper's) and \`quota_exceeded\` (your plan's monthly request allowance is reached).
                 \`guest_limit_reached\` carries \`details\`: \`scope\` is \`guest\`, \`bucket\` is \`browse\`, \`limit\` is the guest budget, \`window_seconds\` is \`3600\`, \`remaining\` is \`0\`, \`reset\` and \`retry_after\` say when the hour ends, \`signed_in_limit\` is the signed-in shopper's budget and \`sign_in_raises_limit\` is \`true\`. A storefront shows its sign-in prompt for this code. A signed-in shopper, and a guest whose budget is not lower than the signed-in one, get \`rate_limited\`.
                 On a throttle refusal (\`rate_limited\`, \`guest_limit_reached\`) \`X-RateLimit-Limit\`, \`X-RateLimit-Remaining\` and \`X-RateLimit-Reset\` describe the window that refused the request (the hour, the day or the per-address hour) and \`Retry-After\` is the time until it ends. On \`quota_exceeded\` they describe the monthly allowance.`,
+                500: `Internal server error. A 5xx response never carries \`details\`.`,
             },
         });
     }
@@ -184,7 +254,7 @@ export class IngestionService {
      * request, the delivery types a store offers cannot be checked, so the response says
      * `delivery_types_checked: false`; a dry run with a key (`dry_run=true` on the real endpoint) checks them. **No API key
      * required**, so you can perfect your feed format before integrating. Accepts JSON, XML,
-     * or CSV like the real endpoint. Rate-limited to 60 requests/hour per IP.
+     * or CSV like the real endpoint. Accepts up to the same number of products as a real import (1,000 by default); more answers `400 invalid_request`. Only the structure of each row is checked, so the test is quick at any size. Rate-limited to 60 requests/hour per IP.
      *
      * @returns any Validation result. `status` is `valid` (no failures), `partial` (some rows failed),
      * or `invalid` (all rows failed).
