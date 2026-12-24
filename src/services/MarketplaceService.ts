@@ -315,7 +315,7 @@ export class MarketplaceService {
                 402: `The store's subscription is not active, or the store is deactivated. Every API-keyed request for that store answers \`402\` with \`subscription_expired\` until the subscription is renewed.`,
                 403: `Insufficient permissions for this key. A GC Connect key that was not granted the operation's scope (for example \`agent:read\` or \`orders:write\`) receives \`insufficient_scope\`, and the message names the scope. A request that needs a secret key (a publishable key on a write, whatever scopes it holds), or a marketplace operator key calling a single-store operation, receives \`forbidden\`. A store whose plan does not include the feature the route belongs to receives \`feature_not_available\`, whatever the key. A publishable key limited to the products that carry any of its tags receives \`out_of_scope\` for a product, variant, promotion, review or quote line outside its slice, and \`endpoint_not_allowed\` on a route that has no slice behaviour. A request that identifies a customer (\`x-auth-token\`, \`x-external-auth\` or \`x-idp-token\`) whose account has been closed receives \`account_closed\`.`,
                 404: `Resource not found`,
-                409: `The marketplace has not finished connecting its payment account, so it cannot take payment yet (\`provider_not_live\`); or the \`Idempotency-Key\` was already used with a different body (\`idempotency_conflict\`), names a checkout still being processed (\`idempotency_in_progress\`), or names a checkout that did not complete (\`idempotency_failed\` — retry with a new key).`,
+                409: `The marketplace has not finished connecting its payment account, so it cannot take payment yet (\`provider_not_live\`); or the \`Idempotency-Key\` was already used with a different body (\`idempotency_conflict\`), names a checkout still being processed (\`idempotency_in_progress\`), or names a checkout that did not complete (\`idempotency_failed\` — retry with a new key); or a seller in the basket is not taking orders (\`store_closed\`, with the sellers in \`details.merchant_store_ids\`). Nothing is held or charged.`,
                 500: `Internal server error. A 5xx response never carries \`details\`.`,
                 502: `The payment provider could not be reached or rejected the request (\`provider_error\`), or shipping could not be priced (\`shipping_unavailable\`). No order is created.`,
             },
@@ -385,7 +385,7 @@ export class MarketplaceService {
                 402: `The store's subscription is not active, or the store is deactivated. Every API-keyed request for that store answers \`402\` with \`subscription_expired\` until the subscription is renewed.`,
                 403: `Insufficient permissions for this key. A GC Connect key that was not granted the operation's scope (for example \`agent:read\` or \`orders:write\`) receives \`insufficient_scope\`, and the message names the scope. A request that needs a secret key (a publishable key on a write, whatever scopes it holds), or a marketplace operator key calling a single-store operation, receives \`forbidden\`. A store whose plan does not include the feature the route belongs to receives \`feature_not_available\`, whatever the key. A publishable key limited to the products that carry any of its tags receives \`out_of_scope\` for a product, variant, promotion, review or quote line outside its slice, and \`endpoint_not_allowed\` on a route that has no slice behaviour.`,
                 404: `Resource not found`,
-                409: `The marketplace has not finished connecting its payment account (\`provider_not_live\`), or a gift card has less available than the basket needs because another checkout is using it (\`gift_card_unavailable\`).`,
+                409: `The marketplace has not finished connecting its payment account, or a live key names a marketplace whose payment account is a test one (\`provider_not_live\`), or a sandbox key names one that takes live payments (\`provider_not_test_mode\`), or a gift card has less available than the basket needs because another checkout is using it (\`gift_card_unavailable\`), or a seller in the basket is not taking orders (\`store_closed\`, with the sellers in \`details.merchant_store_ids\`).`,
                 429: `Too many requests. Three distinct \`429\` codes: \`rate_limited\` (an abuse throttle — too many requests too fast; carries an \`X-RateLimit-Scope: abuse\` header and is NOT counted against your monthly quota), \`guest_limit_reached\` (the same per-address throttle, answered to a guest, a request with no shopper credential, whose per-address hourly budget at this store is lower than a signed-in shopper's) and \`quota_exceeded\` (your plan's monthly request allowance is reached).
                 \`guest_limit_reached\` carries \`details\`: \`scope\` is \`guest\`, \`bucket\` is \`browse\`, \`limit\` is the guest budget, \`window_seconds\` is \`3600\`, \`remaining\` is \`0\`, \`reset\` and \`retry_after\` say when the hour ends, \`signed_in_limit\` is the signed-in shopper's budget and \`sign_in_raises_limit\` is \`true\`. A storefront shows its sign-in prompt for this code. A signed-in shopper, and a guest whose budget is not lower than the signed-in one, get \`rate_limited\`.
                 On a throttle refusal (\`rate_limited\`, \`guest_limit_reached\`) \`X-RateLimit-Limit\`, \`X-RateLimit-Remaining\` and \`X-RateLimit-Reset\` describe the window that refused the request (the hour, the day or the per-address hour) and \`Retry-After\` is the time until it ends. On \`quota_exceeded\` they describe the monthly allowance.`,
@@ -1115,7 +1115,7 @@ export class MarketplaceService {
                 `,
                 404: `The marketplace is not open, or the record is not the buyer's on this marketplace.`,
                 409: `The request cannot go through as it stands: \`checkout_blocked\` or \`rfq_blocked\` (with \`error.details.suppliers\`,
-                one entry per supplier: \`store_id\`, \`store_name\`, \`code\`, \`message\`), \`idempotency_conflict\`, \`provider_not_live\`,
+                one entry per supplier: \`store_id\`, \`store_name\`, \`code\`, \`message\`), \`idempotency_conflict\`, \`provider_not_live\`, \`provider_not_test_mode\`,
                 or a quote that cannot be accepted or declined (\`quote_expired\`, \`currency_mismatch\`, \`below_min_order_value\`,
                 \`quote_not_acceptable\`, \`quote_not_open\`, \`supplier_not_in_marketplace\`).
                 `,
@@ -1190,7 +1190,7 @@ export class MarketplaceService {
                 `,
                 404: `The marketplace is not open, or the record is not the buyer's on this marketplace.`,
                 409: `The request cannot go through as it stands: \`checkout_blocked\` or \`rfq_blocked\` (with \`error.details.suppliers\`,
-                one entry per supplier: \`store_id\`, \`store_name\`, \`code\`, \`message\`), \`idempotency_conflict\`, \`provider_not_live\`,
+                one entry per supplier: \`store_id\`, \`store_name\`, \`code\`, \`message\`), \`idempotency_conflict\`, \`provider_not_live\`, \`provider_not_test_mode\`,
                 or a quote that cannot be accepted or declined (\`quote_expired\`, \`currency_mismatch\`, \`below_min_order_value\`,
                 \`quote_not_acceptable\`, \`quote_not_open\`, \`supplier_not_in_marketplace\`).
                 `,
@@ -1358,7 +1358,7 @@ export class MarketplaceService {
                 `,
                 404: `The marketplace is not open, or the record is not the buyer's on this marketplace.`,
                 409: `The request cannot go through as it stands: \`checkout_blocked\` or \`rfq_blocked\` (with \`error.details.suppliers\`,
-                one entry per supplier: \`store_id\`, \`store_name\`, \`code\`, \`message\`), \`idempotency_conflict\`, \`provider_not_live\`,
+                one entry per supplier: \`store_id\`, \`store_name\`, \`code\`, \`message\`), \`idempotency_conflict\`, \`provider_not_live\`, \`provider_not_test_mode\`,
                 or a quote that cannot be accepted or declined (\`quote_expired\`, \`currency_mismatch\`, \`below_min_order_value\`,
                 \`quote_not_acceptable\`, \`quote_not_open\`, \`supplier_not_in_marketplace\`).
                 `,
@@ -1423,7 +1423,7 @@ export class MarketplaceService {
                 `,
                 404: `The marketplace is not open, or the record is not the buyer's on this marketplace.`,
                 409: `The request cannot go through as it stands: \`checkout_blocked\` or \`rfq_blocked\` (with \`error.details.suppliers\`,
-                one entry per supplier: \`store_id\`, \`store_name\`, \`code\`, \`message\`), \`idempotency_conflict\`, \`provider_not_live\`,
+                one entry per supplier: \`store_id\`, \`store_name\`, \`code\`, \`message\`), \`idempotency_conflict\`, \`provider_not_live\`, \`provider_not_test_mode\`,
                 or a quote that cannot be accepted or declined (\`quote_expired\`, \`currency_mismatch\`, \`below_min_order_value\`,
                 \`quote_not_acceptable\`, \`quote_not_open\`, \`supplier_not_in_marketplace\`).
                 `,
@@ -1721,7 +1721,7 @@ export class MarketplaceService {
                 `,
                 404: `The marketplace is not open, or the record is not the buyer's on this marketplace.`,
                 409: `The request cannot go through as it stands: \`checkout_blocked\` or \`rfq_blocked\` (with \`error.details.suppliers\`,
-                one entry per supplier: \`store_id\`, \`store_name\`, \`code\`, \`message\`), \`idempotency_conflict\`, \`provider_not_live\`,
+                one entry per supplier: \`store_id\`, \`store_name\`, \`code\`, \`message\`), \`idempotency_conflict\`, \`provider_not_live\`, \`provider_not_test_mode\`,
                 or a quote that cannot be accepted or declined (\`quote_expired\`, \`currency_mismatch\`, \`below_min_order_value\`,
                 \`quote_not_acceptable\`, \`quote_not_open\`, \`supplier_not_in_marketplace\`).
                 `,

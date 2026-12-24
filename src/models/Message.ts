@@ -2,6 +2,7 @@
 /* istanbul ignore file */
 /* tslint:disable */
 /* eslint-disable */
+import type { MessageQuote } from './MessageQuote';
 export type Message = {
     id?: string;
     message_content?: string;
@@ -15,6 +16,10 @@ export type Message = {
     read_at?: string | null;
     is_edited?: boolean;
     is_deleted?: boolean;
+    /**
+     * The message this one answers, or `null` when it answers none.
+     */
+    reply_to?: (MessageQuote | null);
     edited_at?: string | null;
     deleted_at?: string | null;
     created_at?: string;

@@ -103,6 +103,7 @@ export type { MarketplaceShopperToken } from './models/MarketplaceShopperToken';
 export type { MarketplaceShopperTokenOptional } from './models/MarketplaceShopperTokenOptional';
 export { MerchantBreakdownItem } from './models/MerchantBreakdownItem';
 export { Message } from './models/Message';
+export { MessageQuote } from './models/MessageQuote';
 export { Order } from './models/Order';
 export { OrderAccepted } from './models/OrderAccepted';
 export { OrderItem } from './models/OrderItem';
@@ -142,6 +143,7 @@ export type { ResolvedPromotionProduct } from './models/ResolvedPromotionProduct
 export { Return } from './models/Return';
 export { ReturnItem } from './models/ReturnItem';
 export { ReturnReason } from './models/ReturnReason';
+export { ReturnRules } from './models/ReturnRules';
 export { Review } from './models/Review';
 export type { ReviewSummary } from './models/ReviewSummary';
 export { SandboxB2bBuyerAccount } from './models/SandboxB2bBuyerAccount';

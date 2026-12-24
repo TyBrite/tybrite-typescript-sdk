@@ -23,6 +23,14 @@ export type Review = {
     rejection_reason?: string | null;
     helpful_count: number;
     verified_purchase: boolean;
+    /**
+     * The store's public answer to the review, or `null` when the store has not answered.
+     */
+    reply?: string | null;
+    /**
+     * When the store answered, or `null` when it has not.
+     */
+    replied_at?: string | null;
     created_at: string;
     updated_at: string;
 };

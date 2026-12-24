@@ -4,6 +4,7 @@
 /* eslint-disable */
 import type { Return } from '../models/Return';
 import type { ReturnReason } from '../models/ReturnReason';
+import type { ReturnRules } from '../models/ReturnRules';
 import type { CancelablePromise } from '../core/CancelablePromise';
 import type { BaseHttpRequest } from '../core/BaseHttpRequest';
 export class ReturnsService {
@@ -141,6 +142,10 @@ export class ReturnsService {
              * A sentence that can be shown to the shopper when `eligible` is false. Null when eligible.
              */
             message?: string | null;
+            /**
+             * What this store asks for on a return, for drawing the return form. Null for a marketplace order. While the statutory right of withdrawal is open, a refund is always accepted and no photo is required.
+             */
+            rules?: (ReturnRules | null);
         };
     }> {
         return this.httpRequest.request({
@@ -384,9 +389,9 @@ export class ReturnsService {
              */
             order_id: string;
             /**
-             * Why the items are being returned.
+             * Why the items are being returned. The store's own reasons, listed under `rules.reasons` on `checkReturnEligibility`, have codes that start with `own_`. A return with one of them is stored with `reason_code` `other` and the reason's name in `reason_description`.
              */
-            reason_code: 'damaged' | 'defective' | 'wrong_item' | 'not_as_described' | 'wrong_size' | 'no_longer_needed' | 'arrived_late' | 'other';
+            reason_code: ('damaged' | 'defective' | 'wrong_item' | 'not_as_described' | 'wrong_size' | 'no_longer_needed' | 'arrived_late' | 'other' | string);
             /**
              * Free-text explanation. **Required when `reason_code` is `other`**;
              * optional otherwise.

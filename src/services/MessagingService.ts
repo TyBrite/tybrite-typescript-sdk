@@ -3,6 +3,7 @@
 /* tslint:disable */
 /* eslint-disable */
 import type { Message } from '../models/Message';
+import type { MessageQuote } from '../models/MessageQuote';
 import type { Thread } from '../models/Thread';
 import type { CancelablePromise } from '../core/CancelablePromise';
 import type { BaseHttpRequest } from '../core/BaseHttpRequest';
@@ -422,7 +423,7 @@ export class MessagingService {
          * **Allowed Fields:**
          * - `id`, `message_content`, `message_type`, `sender_type`, `sender_id`
          * - `sender_name`, `attachments`, `metadata`, `message_status`, `read_at`
-         * - `is_edited`, `is_deleted`
+         * - `is_edited`, `is_deleted`, `reply_to`
          * - `created_at`, `updated_at`
          *
          */
@@ -480,6 +481,9 @@ export class MessagingService {
      * **Body field:** the message text goes in `message`. (Note the sibling
      * `editMessage` endpoint uses `message_content` instead.)
      *
+     * **Answering one message:** `reply_to_message_id` names the message this one answers. Reading the conversation
+     * returns it on the answer as `reply_to`, with the sender and the first 200 characters.
+     *
      * @returns any Message sent
      * @throws ApiError
      */
@@ -493,6 +497,12 @@ export class MessagingService {
         id: string,
         requestBody: {
             message: string;
+            /**
+             * The message being answered. It must be in the same conversation and not deleted; anything else answers
+             * `400` with the code `reply_to_not_found`.
+             *
+             */
+            reply_to_message_id?: string | null;
         },
         /**
          * Customer session access_token. Required to prove ownership of the thread/message being accessed.
@@ -1133,6 +1143,10 @@ export class MessagingService {
             sender_name?: string | null;
             message?: string;
             created_at?: string;
+            /**
+             * The message this one answers, or `null` when it answers none.
+             */
+            reply_to?: (MessageQuote | null);
         }>;
     }> {
         return this.httpRequest.request({
@@ -1173,6 +1187,12 @@ export class MessagingService {
         requestBody: {
             token: string;
             message: string;
+            /**
+             * The message being answered. It must be in the same conversation and not deleted; anything else answers
+             * `400` with the code `reply_to_not_found`.
+             *
+             */
+            reply_to_message_id?: string | null;
         },
         /**
          * The shopper's IP address, sent by a server calling with a secret key so each shopper has their own rate-limit budget. Honoured on a secret key only; without it every request on that key counts as one address.
